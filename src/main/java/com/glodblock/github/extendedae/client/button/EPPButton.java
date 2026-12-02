@@ -1,7 +1,6 @@
 package com.glodblock.github.extendedae.client.button;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.item.ItemStack;
 
 import appeng.client.gui.Icon;
 import appeng.client.gui.style.Blitter;
@@ -44,7 +43,7 @@ public abstract class EPPButton extends IconButton {
                 }
                 if (item != null) {
                     pose.popPose();
-                    guiGraphics.renderItem(new ItemStack(item), getX(), getY(), 0, 20);
+                    guiGraphics.renderItem(item.getDefaultInstance(), getX(), getY(), 0, 20);
                 } else {
                     if (blitter != null) {
                         if (!this.active) {
@@ -63,7 +62,7 @@ public abstract class EPPButton extends IconButton {
                             .blit(guiGraphics);
                 }
                 if (item != null) {
-                    guiGraphics.renderItem(new ItemStack(item), getX(), getY() + 1 + yOffset, 0, 3);
+                    guiGraphics.renderItem(item.getDefaultInstance(), getX(), getY() + 1 + yOffset, 0, 3);
                 } else if (blitter != null) {
                     if (!this.active) {
                         blitter.opacity(0.5f);
