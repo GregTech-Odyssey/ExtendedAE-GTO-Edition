@@ -7,10 +7,14 @@
   },
   "slots": {
     "PLAYER_INVENTORY": {
-      "bottom": 82
+      "left": 8,
+      "bottom": 82,
+      "grid": "BREAK_AFTER_9COLS"
     },
     "PLAYER_HOTBAR": {
-      "bottom": 24
+      "left": 8,
+      "bottom": 24,
+      "grid": "HORIZONTAL"
     },
     "EX_1": {
       "left": 8,
