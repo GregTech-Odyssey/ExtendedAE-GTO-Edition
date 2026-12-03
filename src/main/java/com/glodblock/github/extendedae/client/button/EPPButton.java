@@ -42,17 +42,12 @@ public abstract class EPPButton extends IconButton {
                     bgIcon.getBlitter().dest(0, 0, 16, 16).zOffset(10).blit(guiGraphics);
                 }
                 if (item != null) {
-                    pose.popPose();
-                    guiGraphics.renderItem(item.getDefaultInstance(), getX(), getY(), 0, 20);
-                } else {
-                    if (blitter != null) {
-                        if (!this.active) {
-                            blitter.opacity(0.5f);
-                        }
-                        blitter.dest(0, 0).zOffset(20).blit(guiGraphics);
-                    }
-                    pose.popPose();
+                    guiGraphics.renderItem(item.getDefaultInstance(), 0, 0, 0, 20);
+                } else if (blitter != null) {
+                    blitter.opacity(this.active ? 1.0f : 0.5f).dest(0, 0).zOffset(20).blit(guiGraphics);
+                    blitter.opacity(1.0f).zOffset(0);
                 }
+                pose.popPose();
             } else {
                 if (!isDisableBackground()) {
                     Icon bgIcon = isHovered() ? Icon.TOOLBAR_BUTTON_BACKGROUND_HOVER : isFocused() ? Icon.TOOLBAR_BUTTON_BACKGROUND_FOCUS : Icon.TOOLBAR_BUTTON_BACKGROUND;
@@ -64,10 +59,8 @@ public abstract class EPPButton extends IconButton {
                 if (item != null) {
                     guiGraphics.renderItem(item.getDefaultInstance(), getX(), getY() + 1 + yOffset, 0, 3);
                 } else if (blitter != null) {
-                    if (!this.active) {
-                        blitter.opacity(0.5f);
-                    }
-                    blitter.dest(getX(), getY() + 1 + yOffset).zOffset(3).blit(guiGraphics);
+                    blitter.opacity(this.active ? 1.0f : 0.5f).dest(getX(), getY() + 1 + yOffset).zOffset(3).blit(guiGraphics);
+                    blitter.opacity(1.0f).zOffset(0);
                 }
             }
         }
