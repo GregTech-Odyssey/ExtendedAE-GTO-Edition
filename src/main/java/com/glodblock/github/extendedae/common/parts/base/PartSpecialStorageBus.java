@@ -18,7 +18,6 @@ import appeng.api.config.Setting;
 import appeng.api.config.Settings;
 import appeng.api.config.StorageFilter;
 import appeng.api.config.YesNo;
-import appeng.api.features.IPlayerRegistry;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.security.IActionSource;
@@ -26,7 +25,6 @@ import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.parts.IPartCollisionHelper;
-import appeng.api.parts.IPartHost;
 import appeng.api.parts.IPartItem;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.storage.IStorageMounts;
@@ -37,9 +35,7 @@ import appeng.api.util.IConfigManager;
 import appeng.capabilities.Capabilities;
 import appeng.core.definitions.AEItems;
 import appeng.core.settings.TickRates;
-import appeng.core.stats.AdvancementTriggers;
 import appeng.helpers.IPriorityHost;
-import appeng.helpers.InterfaceLogicHost;
 import appeng.me.helpers.MachineSource;
 import appeng.me.storage.CompositeStorage;
 import appeng.me.storage.ITickingMonitor;
@@ -249,7 +245,6 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
         MEStorage newInventory;
         if (foundMonitor != null) {
             newInventory = foundMonitor;
-            this.checkStorageBusOnInterface();
             handlerDescription = newInventory.getDescription();
         } else if (!foundExternalApi.isEmpty()) {
             newInventory = new CompositeStorage(foundExternalApi);
@@ -315,25 +310,6 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
         getMainNode().ifPresent((grid, node) -> {
             grid.getTickManager().alertDevice(node);
         });
-    }
-
-    protected void checkStorageBusOnInterface() {
-        var oppositeSide = getSide().getOpposite();
-        var targetPos = getBlockEntity().getBlockPos().relative(getSide());
-        var targetBe = getLevel().getBlockEntity(targetPos);
-
-        Object targetHost = targetBe;
-        if (targetBe instanceof IPartHost partHost) {
-            targetHost = partHost.getPart(oppositeSide);
-        }
-
-        if (targetHost instanceof InterfaceLogicHost) {
-            var server = getLevel().getServer();
-            var player = IPlayerRegistry.getConnected(server, this.getActionableNode().getOwningPlayerId());
-            if (player != null) {
-                AdvancementTriggers.RECURSIVE.trigger(player);
-            }
-        }
     }
 
     @Override

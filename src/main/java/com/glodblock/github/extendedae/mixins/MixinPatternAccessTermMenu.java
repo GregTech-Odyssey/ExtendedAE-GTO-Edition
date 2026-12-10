@@ -17,6 +17,7 @@ import appeng.menu.AEBaseMenu;
 import appeng.menu.implementations.PatternAccessTermMenu;
 import appeng.parts.AEBasePart;
 
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,7 +25,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Map;
 import java.util.Objects;
 
 @Mixin(PatternAccessTermMenu.class)
@@ -32,7 +32,7 @@ public abstract class MixinPatternAccessTermMenu extends AEBaseMenu {
 
     @Final
     @Shadow(remap = false)
-    private Map<PatternContainer, Object> diList;
+    private Reference2ObjectOpenHashMap<PatternContainer, Object> diList;
 
     @Inject(
             method = "sendFullUpdate",
