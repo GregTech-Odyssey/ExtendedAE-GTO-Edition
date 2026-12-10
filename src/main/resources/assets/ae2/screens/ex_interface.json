@@ -6,6 +6,16 @@
     "srcRect": [0, 0, 176, 251]
   },
   "slots": {
+    "PLAYER_INVENTORY": {
+      "left": 8,
+      "bottom": 82,
+      "grid": "BREAK_AFTER_9COLS"
+    },
+    "PLAYER_HOTBAR": {
+      "left": 8,
+      "bottom": 24,
+      "grid": "HORIZONTAL"
+    },
     "EX_1": {
       "left": 8,
       "top": 53,
@@ -60,10 +70,10 @@
   },
   "widgets": {
     "openPriority": {
-      "left": 154,
-      "top": 0,
-      "width": 16,
-      "height": 16
+      "left": 152,
+      "top": -5,
+      "width": 20,
+      "height": 20
     },
     "amtButton1": {
       "left": 8,
