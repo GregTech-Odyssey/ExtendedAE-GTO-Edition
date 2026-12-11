@@ -12,6 +12,8 @@ import com.glodblock.github.extendedae.client.hotkey.PatternHotKey;
 import com.glodblock.github.extendedae.client.model.AssemblerGlassModel;
 import com.glodblock.github.extendedae.client.model.ExDriveModel;
 import com.glodblock.github.extendedae.client.model.ExPlaneModel;
+import com.glodblock.github.extendedae.client.render.InfinityCellColor;
+import com.glodblock.github.extendedae.client.render.InfinityCellTooltip;
 import com.glodblock.github.extendedae.client.render.tesr.CanerTESR;
 import com.glodblock.github.extendedae.client.render.tesr.CircuitCutterTESR;
 import com.glodblock.github.extendedae.client.render.tesr.CrystalFixerTESR;
@@ -21,6 +23,7 @@ import com.glodblock.github.extendedae.client.render.tesr.ExInscriberTESR;
 import com.glodblock.github.extendedae.client.render.tesr.ExMolecularAssemblerTESR;
 import com.glodblock.github.extendedae.client.render.tesr.IngredientBufferTESR;
 import com.glodblock.github.extendedae.common.EPPItemAndBlock;
+import com.glodblock.github.extendedae.common.items.InfinityCell;
 import com.glodblock.github.extendedae.common.tileentities.TileCaner;
 import com.glodblock.github.extendedae.common.tileentities.TileCircuitCutter;
 import com.glodblock.github.extendedae.common.tileentities.TileCrystalFixer;
@@ -41,6 +44,8 @@ import com.glodblock.github.extendedae.xmod.wt.WTClientLoad;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraftforge.client.event.ModelEvent;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.client.event.RegisterClientTooltipComponentFactoriesEvent;
 import net.minecraftforge.client.event.RegisterColorHandlersEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -126,6 +131,17 @@ public class ClientRegistryHandler {
         var color = event.getItemColors();
         color.register(new StaticItemColor(AEColor.TRANSPARENT), EPPItemAndBlock.EX_PATTERN_TERMINAL);
         color.register(new StaticItemColor(AEColor.TRANSPARENT), EPPItemAndBlock.EX_CRAFTING_TERMINAL);
+        color.register(InfinityCellColor.INSTANCE, EPPItemAndBlock.INFINITY_CELL);
+    }
+
+    @SubscribeEvent
+    public void registerTooltipComponents(RegisterClientTooltipComponentFactoriesEvent event) {
+        event.register(InfinityCell.ContentTooltip.class, InfinityCellTooltip::new);
+    }
+
+    @SubscribeEvent
+    public void registerReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener(InfinityCellColor.INSTANCE);
     }
 
     @SubscribeEvent

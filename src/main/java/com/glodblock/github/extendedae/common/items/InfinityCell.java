@@ -16,14 +16,11 @@ import net.minecraft.world.level.material.Fluids;
 import appeng.api.config.FuzzyMode;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.GenericStack;
 import appeng.api.storage.cells.ICellWorkbenchItem;
 import appeng.items.AEBaseItem;
-import appeng.items.storage.StorageCellTooltipComponent;
 
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -35,9 +32,9 @@ public class InfinityCell extends AEBaseItem implements ICellWorkbenchItem {
 
     @NotNull
     public AEKey getRecord(ItemStack stack) {
-        var tag = stack.getTag();
+        var tag = stack.getTagElement("record");
         if (tag != null) {
-            var key = AEKey.fromTagGeneric(tag.getCompound("record"));
+            var key = AEKey.fromTagGeneric(tag);
             if (key != null) {
                 return key;
             }
@@ -69,9 +66,10 @@ public class InfinityCell extends AEBaseItem implements ICellWorkbenchItem {
     @NotNull
     @Override
     public Optional<TooltipComponent> getTooltipImage(@NotNull ItemStack stack) {
-        var content = Collections.singletonList(new GenericStack(this.getRecord(stack), getAsIntMax(this.getRecord(stack))));
-        return Optional.of(new StorageCellTooltipComponent(List.of(), content, false, true));
+        return Optional.of(new ContentTooltip(this.getRecord(stack)));
     }
+
+    public record ContentTooltip(AEKey content) implements TooltipComponent {}
 
     @Override
     public FuzzyMode getFuzzyMode(ItemStack itemStack) {

@@ -1,6 +1,7 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "expatternprovider:item/infinity_cell"
+    "layer0": "expatternprovider:item/infinity_cell",
+    "layer1": "expatternprovider:item/infinity_cell_light"
   }
 }
