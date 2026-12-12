@@ -36,6 +36,11 @@ public class InfinityCellInventory implements StorageCell {
     }
 
     @Override
+    public boolean isInfinite() {
+        return true;
+    }
+
+    @Override
     public CellState getStatus() {
         return CellState.NOT_EMPTY;
     }
