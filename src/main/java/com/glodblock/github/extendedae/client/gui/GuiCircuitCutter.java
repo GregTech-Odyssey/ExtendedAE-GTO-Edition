@@ -5,6 +5,7 @@ import com.glodblock.github.extendedae.container.ContainerCircuitCutter;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 
@@ -16,6 +17,7 @@ import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.ProgressBar;
 import appeng.client.gui.widgets.ServerSettingToggleButton;
 import appeng.client.gui.widgets.SettingToggleButton;
+import appeng.core.AppEng;
 import appeng.core.localization.Tooltips;
 
 import org.jetbrains.annotations.NotNull;
@@ -23,6 +25,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 
 public class GuiCircuitCutter extends UpgradeableScreen<ContainerCircuitCutter> {
+
+    private static final ResourceLocation BACKGROUND = AppEng.makeId("textures/guis/circuit_cutter.png");
 
     private final ProgressBar pb;
     private final SettingToggleButton<YesNo> autoExportBtn;
@@ -33,6 +37,13 @@ public class GuiCircuitCutter extends UpgradeableScreen<ContainerCircuitCutter> 
         this.widgets.add("progressBar", this.pb);
         this.autoExportBtn = new ServerSettingToggleButton<>(Settings.AUTO_EXPORT, YesNo.NO);
         this.addToLeftToolbar(autoExportBtn);
+    }
+
+    @Override
+    public void drawBG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY, float partialTicks) {
+        super.drawBG(guiGraphics, offsetX, offsetY, mouseX, mouseY, partialTicks);
+        // 1.20.1 保留独立流体槽，复用新版输入框绘制左侧物品槽。
+        guiGraphics.blit(BACKGROUND, offsetX + 21, offsetY + 34, 43, 34, 22, 22);
     }
 
     @Override

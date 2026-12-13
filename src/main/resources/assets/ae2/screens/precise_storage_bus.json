@@ -8,7 +8,7 @@
   "slots": {
     "CONFIG": {
       "left": 8,
-      "top": 34,
+      "top": 32,
       "grid": "BREAK_AFTER_9COLS"
     }
   },

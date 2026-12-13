@@ -27,7 +27,7 @@ public class CircuitCutterEmiRecipe extends BasicEmiRecipe {
     };
 
     public CircuitCutterEmiRecipe(CircuitCutterRecipe recipe) {
-        super(CATEGORY, recipe.getId(), 110, 26);
+        super(CATEGORY, recipe.getId(), 116, 26);
         inputs.add(EmiIngredient.of((Ingredient) recipe.getInput().getIngredient(), recipe.getInput().getAmount()));
         if (!recipe.getFluid().isEmpty()) {
             var fluids = ((FluidIngredient) recipe.getFluid().getIngredient()).getFluid();
@@ -42,12 +42,13 @@ public class CircuitCutterEmiRecipe extends BasicEmiRecipe {
 
     @Override
     public void addWidgets(WidgetHolder widgets) {
-        widgets.addTexture(TEXTURE, 0, 0, 110, 26, 27, 32);
-        widgets.addAnimatedTexture(TEXTURE, 104, 4, 6, 18, 178, 36, 2000, false, true, false);
-        widgets.addSlot(inputs.get(0), 0, 4).drawBack(false);
+        widgets.addTexture(TEXTURE, 0, 0, 116, 26, 21, 32);
+        widgets.addTexture(TEXTURE, 0, 2, 22, 22, 43, 34);
+        widgets.addAnimatedTexture(TEXTURE, 110, 4, 6, 18, 176, 0, 2000, false, true, false);
+        widgets.addSlot(inputs.get(0), 2, 4).drawBack(false);
         if (inputs.size() > 1) {
-            widgets.addSlot(inputs.get(1), 18, 4).drawBack(false);
+            widgets.addSlot(inputs.get(1), 24, 4).drawBack(false);
         }
-        widgets.addSlot(outputs.get(0), 81, 4).drawBack(false).recipeContext(this);
+        widgets.addSlot(outputs.get(0), 87, 4).drawBack(false).recipeContext(this);
     }
 }

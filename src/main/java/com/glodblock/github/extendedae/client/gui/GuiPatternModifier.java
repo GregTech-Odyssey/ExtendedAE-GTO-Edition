@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 
 import appeng.client.gui.AEBaseScreen;
@@ -25,6 +26,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class GuiPatternModifier extends AEBaseScreen<ContainerPatternModifier> {
+
+    private static final ResourceLocation[] BACKGROUNDS = {
+            AppEng.makeId("textures/guis/pattern_editor_1.png"),
+            AppEng.makeId("textures/guis/pattern_editor_3.png"),
+            AppEng.makeId("textures/guis/pattern_editor_2.png")
+    };
 
     private final ActionEPPButton clone;
     private final Button replace;
@@ -53,7 +60,7 @@ public class GuiPatternModifier extends AEBaseScreen<ContainerPatternModifier> {
         Button clear = new AE2Button(0, 0, 36, 18, Component.translatable("gui.expatternprovider.pattern_modifier.clear"), b -> EPPNetworkHandler.INSTANCE.sendToServer(new CGenericPacket("clear")));
         clear.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.pattern_modifier.clear.desc")));
         this.multiBtns.add(clear);
-        this.imageHeight = 192;
+        this.imageHeight = 212;
     }
 
     @Override
@@ -86,15 +93,15 @@ public class GuiPatternModifier extends AEBaseScreen<ContainerPatternModifier> {
     @Override
     public void init() {
         super.init();
-        this.multiBtns.get(0).setPosition(this.leftPos + 7, this.topPos + 19);
-        this.multiBtns.get(1).setPosition(this.leftPos + 37, this.topPos + 19);
-        this.multiBtns.get(2).setPosition(this.leftPos + 67, this.topPos + 19);
-        this.multiBtns.get(3).setPosition(this.leftPos + 97, this.topPos + 19);
-        this.multiBtns.get(4).setPosition(this.leftPos + 130, this.topPos + 19);
+        this.multiBtns.get(0).setPosition(this.leftPos + 7, this.topPos + 29);
+        this.multiBtns.get(1).setPosition(this.leftPos + 37, this.topPos + 29);
+        this.multiBtns.get(2).setPosition(this.leftPos + 67, this.topPos + 29);
+        this.multiBtns.get(3).setPosition(this.leftPos + 97, this.topPos + 29);
+        this.multiBtns.get(4).setPosition(this.leftPos + 130, this.topPos + 29);
         this.multiBtns.forEach(this::addRenderableWidget);
-        this.clone.setPosition(this.leftPos + 79, this.topPos + 35);
+        this.clone.setPosition(this.leftPos + 80, this.topPos + 36);
         this.addRenderableWidget(this.clone);
-        this.replace.setPosition(this.leftPos + 120, this.topPos + 19);
+        this.replace.setPosition(this.leftPos + 123, this.topPos + 26);
         this.addRenderableWidget(this.replace);
     }
 
@@ -120,13 +127,7 @@ public class GuiPatternModifier extends AEBaseScreen<ContainerPatternModifier> {
 
     @Override
     public void drawBG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY, float partialTicks) {
-        if (this.menu.page == 0) {
-            guiGraphics.blit(AppEng.makeId("textures/guis/pattern_editor_1.png"), offsetX, offsetY, 0, 0, 176, 192);
-        } else if (this.menu.page == 1) {
-            guiGraphics.blit(AppEng.makeId("textures/guis/pattern_editor_3.png"), offsetX, offsetY, 0, 0, 176, 192);
-        } else if (this.menu.page == 2) {
-            guiGraphics.blit(AppEng.makeId("textures/guis/pattern_editor_2.png"), offsetX, offsetY, 0, 0, 176, 192);
-        }
+        guiGraphics.blit(BACKGROUNDS[this.menu.page], offsetX, offsetY, 0, 0, this.imageWidth, this.imageHeight);
         super.drawBG(guiGraphics, offsetX, offsetY, mouseX, mouseY, partialTicks);
     }
 
