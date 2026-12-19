@@ -33,10 +33,10 @@ public class AnvilPanel extends ExPanel {
 
     @Override
     public void drawBackgroundLayer(GuiGraphics guiGraphics, Rect2i bounds, Point mouse) {
-        BG.dest(bounds.getX() + 24, bounds.getY() + bounds.getHeight() - 164).blit(guiGraphics);
+        BG.dest(bounds.getX() + 24, bounds.getY() + bounds.getHeight() - 166).blit(guiGraphics);
         if (!this.menu.isAnvilRecipeValid()) {
             if (!this.menu.isInputEmpty()) {
-                FAIL.dest(bounds.getX() + 97, bounds.getY() + bounds.getHeight() - 131).blit(guiGraphics);
+                FAIL.dest(bounds.getX() + 97, bounds.getY() + bounds.getHeight() - 133).blit(guiGraphics);
             }
         }
     }
@@ -49,8 +49,8 @@ public class AnvilPanel extends ExPanel {
                 var display = Component.translatable("container.repair.cost", cost);
                 var font = Minecraft.getInstance().font;
                 int k = bounds.getX() + bounds.getWidth() - font.width(display) - 50;
-                guiGraphics.fill(k - 2, bounds.getY() + bounds.getHeight() - 112, bounds.getX() + bounds.getWidth() - 48, bounds.getY() + bounds.getHeight() - 100, 1325400064);
-                guiGraphics.drawString(font, display, k, bounds.getY() + bounds.getHeight() - 110, 8453920);
+                guiGraphics.fill(k - 2, bounds.getY() + bounds.getHeight() - 114, bounds.getX() + bounds.getWidth() - 48, bounds.getY() + bounds.getHeight() - 102, 1325400064);
+                guiGraphics.drawString(font, display, k, bounds.getY() + bounds.getHeight() - 112, 8453920);
             }
         }
     }

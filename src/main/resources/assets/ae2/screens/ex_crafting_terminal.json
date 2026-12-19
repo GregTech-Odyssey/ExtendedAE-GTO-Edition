@@ -26,7 +26,19 @@
     },
     "bottom": {
       "texture": "guis/ex_crafting_terminal.png",
-      "srcRect": [0, 71, 195, 178]
+      "srcRect": [0, 71, 195, 180]
+    }
+  },
+  "slots": {
+    "PLAYER_INVENTORY": {
+      "left": 8,
+      "bottom": 86,
+      "grid": "BREAK_AFTER_9COLS"
+    },
+    "PLAYER_HOTBAR": {
+      "left": 8,
+      "bottom": 28,
+      "grid": "HORIZONTAL"
     }
   },
   "text": {
@@ -39,72 +51,81 @@
         "top": 6
       }
     },
+    "player_inventory_title": {
+      "text": {
+        "translate": "container.inventory"
+      },
+      "position": {
+        "left": 8,
+        "bottom": 97
+      }
+    },
     "crafting_grid_title": {
       "text": {
         "translate": "gui.expatternprovider.ex_crafting_terminal"
       },
       "position": {
         "left": 8,
-        "bottom": 175
+        "bottom": 177
       }
     }
   },
   "widgets": {
     "modeTabButton0": {
       "left": 173,
-      "bottom": 171,
+      "bottom": 173,
       "width": 22,
       "height": 22
     },
     "modeTabButton1": {
       "left": 173,
-      "bottom": 150,
+      "bottom": 152,
       "width": 22,
       "height": 22
     },
     "modeTabButton2": {
       "left": 173,
-      "bottom": 129,
+      "bottom": 131,
       "width": 22,
       "height": 22
     },
     "modeTabButton3": {
       "left": 173,
-      "bottom": 108,
+      "bottom": 110,
       "width": 22,
       "height": 22
     },
     "modePanel0": {
       "left": 9,
-      "bottom": 164
+      "bottom": 166
     },
     "modePanel1": {
       "left": 9,
-      "bottom": 164
+      "bottom": 166
     },
     "modePanel2": {
       "left": 9,
-      "bottom": 164
+      "bottom": 166
     },
     "modePanel3": {
       "left": 9,
-      "bottom": 164
+      "bottom": 166
     },
     "modePanel4": {
       "left": 9,
-      "bottom": 164
+      "bottom": 166
     },
     "modePanel5": {
       "left": 9,
-      "bottom": 164
+      "bottom": 166
     },
     "clearCraftingGrid": {
       "left": 145,
-      "bottom": 158
+      "bottom": 160
     },
     "clearToPlayerInv": {
       "left": 155,
-      "bottom": 158
+      "bottom": 160
     }
   }
 }
