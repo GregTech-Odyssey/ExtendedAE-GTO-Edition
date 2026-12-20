@@ -43,15 +43,21 @@ public class CraftingMatrixThread extends CraftingThread {
 
     @Override
     public boolean acceptJob(IPatternDetails patternDetails, KeyCounter[] table, Direction where) {
-        if (this.myPattern.isEmpty() && this.gridInv.isEmpty() && patternDetails instanceof AECraftingPattern cp && !cp.canSubstitute) {
+        if (patternDetails instanceof AECraftingPattern cp && !cp.canSubstitute && !cp.canSubstituteFluids) {
+            if (!this.myPattern.isEmpty() || !this.gridInv.isEmpty()) return false;
+            var inputs = cp.getInputs();
+            if (table.length != inputs.length) return false;
+            for (int i = 0; i < inputs.length; i++) {
+                var input = inputs[i];
+                var key = input.getPossibleInputs()[0].what();
+                if (table[i].size() != 1 || table[i].get(key) != input.getMultiplier()) return false;
+            }
             var cache = LRU.get(cp.getDefinition());
             if (cache != null && cache.isValid()) {
-                // Fast path: cached non-substituting pattern fills the grid directly without touching table,
-                // so we can skip copyTable(table) allocation completely.
                 this.forcePlan = true;
                 this.myPlan = cp;
                 this.pushDirection = where;
-                this.fillGridFromArray(cache);
+                super.fillGrid(table, cp);
                 this.updateSleepiness();
                 this.saveChanges();
                 return true;
@@ -95,7 +101,7 @@ public class CraftingMatrixThread extends CraftingThread {
     @Override
     protected TickRateModulation onCraftingDone() {
         if (this.myPlan instanceof AECraftingPattern cp) {
-            if (cp.canSubstitute) {
+            if (cp.canSubstitute || cp.canSubstituteFluids) {
                 return super.onCraftingDone();
             } else {
                 var cache = LRU.get(cp.getDefinition());
@@ -144,39 +150,18 @@ public class CraftingMatrixThread extends CraftingThread {
 
     @Override
     public void fillGrid(KeyCounter[] table, IMolecularAssemblerSupportedPattern adapter) {
-        if (adapter instanceof AECraftingPattern cp) {
-            if (cp.canSubstitute) {
-                super.fillGrid(table, cp);
-            } else {
-                var cache = LRU.get(cp.getDefinition());
-                if (cache != null && cache.isValid()) {
-                    this.fillGridFromArray(cache);
-                    return;
-                }
-                if (cache != null) {
-                    // Force to fail
-                    super.fillGrid(table, cp);
-                    return;
-                }
-                LRU.put(cp.getDefinition(), this.makeResult(table, cp));
-            }
-        } else {
-            super.fillGrid(table, adapter);
+        super.fillGrid(table, adapter);
+        if (adapter instanceof AECraftingPattern cp && !cp.canSubstitute && !cp.canSubstituteFluids && LRU.get(cp.getDefinition()) == null) {
+            LRU.put(cp.getDefinition(), this.makeResult(cp));
         }
     }
 
-    private SearchResult makeResult(KeyCounter[] table, AECraftingPattern pattern) {
-        // Make the cache
-        super.fillGrid(table, pattern);
-        ItemStack[] inputClone = new ItemStack[9];
-        for (int i = 0; i < 9; i++) {
-            inputClone[i] = this.gridInv.getStackInSlot(i).copy();
-        }
+    private SearchResult makeResult(AECraftingPattern pattern) {
         var outputs = this.getPatternOutput(pattern);
         if (outputs == null) {
             return SearchResult.NULL;
         }
-        return new SearchResult(inputClone, outputs.first(), outputs.second(), AEItemKey.of(outputs.second()), outputs.second().getCount());
+        return new SearchResult(outputs.first(), outputs.second(), AEItemKey.of(outputs.second()), outputs.second().getCount());
     }
 
     private Pair<List<GenericStack>, ItemStack> getPatternOutput(AECraftingPattern pattern) {
@@ -199,16 +184,12 @@ public class CraftingMatrixThread extends CraftingThread {
         return null;
     }
 
-    private void fillGridFromArray(SearchResult result) {
-        ((IntruderInventory) this.gridInv).setStacks(result.results);
-    }
+    private record SearchResult(List<GenericStack> remains, ItemStack output, AEItemKey outputKey, int amount) {
 
-    private record SearchResult(ItemStack[] results, List<GenericStack> remains, ItemStack output, AEItemKey outputKey, int amount) {
-
-        static SearchResult NULL = new SearchResult(null, null, null, null, 0);
+        static SearchResult NULL = new SearchResult(null, null, null, 0);
 
         boolean isValid() {
-            return this != NULL && this.results != null;
+            return this != NULL;
         }
     }
 }

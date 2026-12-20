@@ -344,18 +344,7 @@ public class TileCircuitCutter extends AENetworkPowerBlockEntity implements IGri
 
         @Override
         public boolean testRecipe(CircuitCutterRecipe recipe) {
-            var output = recipe.output;
-            if (!output.isEmpty()) {
-                var existingOut = this.host.output.getStackInSlot(0);
-                int limit = Math.min(output.getMaxStackSize(), this.host.output.getSlotLimit(0));
-                if (existingOut.isEmpty()) {
-                    if (output.getCount() > limit || !this.host.output.isItemValid(0, output)) {
-                        return false;
-                    }
-                } else if (existingOut.getCount() + output.getCount() > limit || !ItemStack.isSameItemSameTags(existingOut, output)) {
-                    return false;
-                }
-            }
+            if (!this.host.output.insertItem(0, recipe.output, true).isEmpty()) return false;
             var inputReq = recipe.getInput();
             if (!inputReq.isEmpty()) {
                 int needed = inputReq.getAmount();
