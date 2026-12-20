@@ -2,7 +2,6 @@ package com.glodblock.github.extendedae.mixins;
 
 import com.glodblock.github.extendedae.client.gui.GuiExPatternTerminal;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 
 import appeng.core.sync.packets.ClearPatternAccessTerminalPacket;
@@ -21,7 +20,8 @@ public abstract class MixinClearPatternAccessTerminalPacket {
             remap = false,
             cancellable = true)
     private void handleExGui(Player player, CallbackInfo ci) {
-        if (Minecraft.getInstance().screen instanceof GuiExPatternTerminal<?> patternAccessTerminal) {
+        var patternAccessTerminal = GuiExPatternTerminal.currentTerminal();
+        if (patternAccessTerminal != null) {
             patternAccessTerminal.clear();
             ci.cancel();
         }
