@@ -344,34 +344,42 @@ public class TileCircuitCutter extends AENetworkPowerBlockEntity implements IGri
 
         @Override
         public boolean testRecipe(CircuitCutterRecipe recipe) {
-            var output = recipe.output.copy();
-            if (!this.host.output.insertItem(0, output, true).isEmpty()) {
-                return false;
+            var output = recipe.output;
+            if (!output.isEmpty()) {
+                var existingOut = this.host.output.getStackInSlot(0);
+                int limit = Math.min(output.getMaxStackSize(), this.host.output.getSlotLimit(0));
+                if (existingOut.isEmpty()) {
+                    if (output.getCount() > limit || !this.host.output.isItemValid(0, output)) {
+                        return false;
+                    }
+                } else if (existingOut.getCount() + output.getCount() > limit || !ItemStack.isSameItemSameTags(existingOut, output)) {
+                    return false;
+                }
             }
-            var sample = recipe.getSample();
-            var copyInv = this.copyHostInv();
-
-            for (var tester : sample) {
-                for (var stack : copyInv) {
-                    if (tester.checkType(stack)) {
-                        tester.consume(stack);
-                    }
-                    if (tester.isEmpty()) {
-                        break;
+            var inputReq = recipe.getInput();
+            if (!inputReq.isEmpty()) {
+                int needed = inputReq.getAmount();
+                var pred = inputReq.getIngredient();
+                for (int x = 0; x < this.host.input.size() && needed > 0; x++) {
+                    var stack = this.host.input.getStackInSlot(x);
+                    if (!stack.isEmpty() && pred.test(stack)) {
+                        needed -= stack.getCount();
                     }
                 }
-                if (!tester.isEmpty()) {
+                if (needed > 0) {
                     return false;
                 }
-                copyInv = copyInv.stream().filter(o -> {
-                    if (o instanceof ItemStack s) {
-                        return !s.isEmpty();
-                    }
-                    if (o instanceof FluidStack f) {
-                        return !f.isEmpty();
-                    }
+            }
+            var fluidReq = recipe.getFluid();
+            if (!fluidReq.isEmpty()) {
+                var tankStack = this.host.tank.getStack(0);
+                if (tankStack == null || !(tankStack.what() instanceof AEFluidKey fluidKey) || tankStack.amount() < fluidReq.getAmount()) {
                     return false;
-                }).toList();
+                }
+                if (!fluidReq.getIngredient()
+                        .test(fluidKey.toStack((int) Math.min(tankStack.amount(), Integer.MAX_VALUE)))) {
+                    return false;
+                }
             }
             return true;
         }

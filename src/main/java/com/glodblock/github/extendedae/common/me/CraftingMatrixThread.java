@@ -6,9 +6,11 @@ import com.glodblock.github.extendedae.util.SingleThreadLRU;
 import com.glodblock.github.extendedae.util.helper.CraftingRecipePattern;
 import com.glodblock.github.extendedae.util.helper.IntruderInventory;
 
+import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.stacks.AEItemKey;
@@ -37,6 +39,25 @@ public class CraftingMatrixThread extends CraftingThread {
     public CraftingMatrixThread(@NotNull AEBaseBlockEntity host, @NotNull Supplier<IActionSource> sourceGetter, SignalAccepter accepter) {
         super(host, accepter);
         this.pusher = ((TileAssemblerMatrixCrafter) host)::addToBuffer;
+    }
+
+    @Override
+    public boolean acceptJob(IPatternDetails patternDetails, KeyCounter[] table, Direction where) {
+        if (this.myPattern.isEmpty() && this.gridInv.isEmpty() && patternDetails instanceof AECraftingPattern cp && !cp.canSubstitute) {
+            var cache = LRU.get(cp.getDefinition());
+            if (cache != null && cache.isValid()) {
+                // Fast path: cached non-substituting pattern fills the grid directly without touching table,
+                // so we can skip copyTable(table) allocation completely.
+                this.forcePlan = true;
+                this.myPlan = cp;
+                this.pushDirection = where;
+                this.fillGridFromArray(cache);
+                this.updateSleepiness();
+                this.saveChanges();
+                return true;
+            }
+        }
+        return super.acceptJob(patternDetails, table, where);
     }
 
     @Override
