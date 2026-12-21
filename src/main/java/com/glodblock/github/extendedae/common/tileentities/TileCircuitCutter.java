@@ -60,7 +60,6 @@ import com.glodblock.github.glodium.util.GlodUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -403,20 +402,6 @@ public class TileCircuitCutter extends AENetworkPowerBlockEntity implements IGri
                     this.host.tank.setStack(0, new GenericStack(AEFluidKey.of(fluidStack), fluidStack.getAmount()));
                 }
             }
-        }
-
-        public List<Object> copyHostInv() {
-            List<Object> inv = new ArrayList<>();
-            for (var item : this.host.input) {
-                if (!item.isEmpty()) {
-                    inv.add(item.copy());
-                }
-            }
-            var fluid = this.host.tank.getStack(0);
-            if (fluid != null && fluid.what() instanceof AEFluidKey key) {
-                inv.add(key.toStack((int) fluid.amount()));
-            }
-            return inv;
         }
     }
 }

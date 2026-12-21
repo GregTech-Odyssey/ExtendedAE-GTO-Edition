@@ -50,6 +50,7 @@ public class CraftingMatrixThread extends CraftingThread {
             for (int i = 0; i < inputs.length; i++) {
                 var input = inputs[i];
                 var key = input.getPossibleInputs()[0].what();
+                if (table[i].size() > 1) table[i].removeZeros();
                 if (table[i].size() != 1 || table[i].get(key) != input.getMultiplier()) return false;
             }
             var cache = LRU.get(cp.getDefinition());
