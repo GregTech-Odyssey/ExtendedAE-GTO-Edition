@@ -13,6 +13,7 @@ import net.minecraft.world.phys.Vec3;
 
 import appeng.api.behaviors.ExternalStorageStrategy;
 import appeng.api.config.AccessRestriction;
+import appeng.api.config.Actionable;
 import appeng.api.config.IncludeExclude;
 import appeng.api.config.Setting;
 import appeng.api.config.Settings;
@@ -26,10 +27,15 @@ import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.parts.IPartCollisionHelper;
 import appeng.api.parts.IPartItem;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.stacks.KeyVisitor;
 import appeng.api.storage.IStorageMounts;
 import appeng.api.storage.IStorageProvider;
 import appeng.api.storage.MEStorage;
+import appeng.api.storage.MEStorageHost;
+import appeng.api.storage.StorageAccess;
 import appeng.api.util.AECableType;
 import appeng.api.util.IConfigManager;
 import appeng.capabilities.Capabilities;
@@ -40,6 +46,7 @@ import appeng.me.helpers.MachineSource;
 import appeng.me.storage.CompositeStorage;
 import appeng.me.storage.ITickingMonitor;
 import appeng.me.storage.MEInventoryHandler;
+import appeng.me.storage.NetworkStorage;
 import appeng.me.storage.NullInventory;
 import appeng.menu.ISubMenu;
 import appeng.menu.MenuOpener;
@@ -68,6 +75,8 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
     protected Map<AEKeyType, ExternalStorageStrategy> externalStorageStrategies;
     protected boolean wasOnline = false;
     protected int priority = 0;
+    private boolean retargeting;
+    private boolean remountPending;
 
     protected PendingUpdateStatus updateStatus = PendingUpdateStatus.FAST_UPDATE;
     protected ITickingMonitor monitor = null;
@@ -75,6 +84,7 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
 
     public PartSpecialStorageBus(IPartItem<?> partItem) {
         super(partItem);
+        this.handler.bind(this);
         this.adjacentStorageAccessor = new PartAdjacentApi<>(this, Capabilities.STORAGE);
         this.getConfigManager().registerSetting(Settings.ACCESS, AccessRestriction.READ_WRITE);
         this.getConfigManager().registerSetting(Settings.STORAGE_FILTER, StorageFilter.EXTRACTABLE_ONLY);
@@ -175,9 +185,21 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
     }
 
     @Override
+    public void removeFromWorld() {
+        super.removeFromWorld();
+        this.handler.onUnmount(null);
+        this.handler.track(null);
+    }
+
+    @Override
     public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
         if (this.updateStatus != PendingUpdateStatus.NO_UPDATE) {
             this.updateTarget(false);
+        }
+
+        if (this.remountPending) {
+            this.remountPending = false;
+            remountStorage();
         }
 
         if (this.monitor != null) {
@@ -188,7 +210,7 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
     }
 
     private boolean hasRegisteredCellToNetwork() {
-        return getMainNode().isOnline() && !(this.handler.getDelegate() instanceof NullInventory);
+        return getMainNode().isOnline() && (this.handler.host != null || !(this.handler.getDelegate() instanceof NullInventory));
     }
 
     public Component getConnectedToDescription() {
@@ -205,17 +227,27 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
         if (isClientSide()) {
             return; // Part is not part of level yet or its client-side
         }
+        NetworkStorage.markTopologyChanged();
+        var wasRegistered = this.hasRegisteredCellToNetwork();
 
         MEStorage foundMonitor = null;
         Map<AEKeyType, MEStorage> foundExternalApi = Collections.emptyMap();
+        MEStorageHost host = null;
 
         // If the target position is not ticking, don't search for a target.
         if (Platform.areBlockEntitiesTicking(getLevel(), getBlockEntity().getBlockPos().relative(getSide()))) {
             // In any case we don't need any further update
             this.updateStatus = PendingUpdateStatus.NO_UPDATE;
 
-            // Prioritize a handler to directly link to another ME network
-            foundMonitor = adjacentStorageAccessor.find();
+            var be = adjacentStorageAccessor.getBlockEntity();
+            if (be instanceof MEStorageHost h) {
+                host = h;
+                foundMonitor = h.getMEStorage(getSide().getOpposite(), StorageAccess.FULL);
+            }
+            if (foundMonitor == null) {
+                // Prioritize a handler to directly link to another ME network
+                foundMonitor = adjacentStorageAccessor.find();
+            }
 
             if (foundMonitor == null) {
                 // Query all available external APIs
@@ -227,6 +259,7 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
             // Try again in the future...
             this.updateStatus = PendingUpdateStatus.SLOW_UPDATE;
         }
+        this.handler.track(host);
 
         if (!forceFullUpdate && this.handler.getDelegate() instanceof CompositeStorage compositeStorage && !foundExternalApi.isEmpty()) {
             // Just update the inventory reference, the ticking monitor will take care of the rest.
@@ -239,7 +272,14 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
         }
 
         var wasSleeping = this.monitor == null;
-        var wasRegistered = this.hasRegisteredCellToNetwork();
+        var wasNetworkLink = this.handler.getDelegate() instanceof NetworkStorage;
+
+        if (foundMonitor != null) {
+            var grid = getMainNode().getGrid();
+            if (grid != null && grid.getStorageService().getInventory() == foundMonitor) {
+                foundMonitor = null;
+            }
+        }
 
         // Update inventory
         MEStorage newInventory;
@@ -285,8 +325,23 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
             });
         }
 
-        if (wasRegistered != this.hasRegisteredCellToNetwork()) {
-            remountStorage();
+        if (wasRegistered != this.hasRegisteredCellToNetwork() || wasNetworkLink != (this.handler.getDelegate() instanceof NetworkStorage)) {
+            if (retargeting) {
+                remountPending = true;
+                invalidateOnExternalStorageChange();
+            } else {
+                remountPending = false;
+                remountStorage();
+            }
+        }
+    }
+
+    private void retarget() {
+        retargeting = true;
+        try {
+            updateTarget(false);
+        } finally {
+            retargeting = false;
         }
     }
 
@@ -360,8 +415,78 @@ public abstract class PartSpecialStorageBus extends UpgradeablePart implements I
 
     public static class StorageBusInventory extends MEInventoryHandler {
 
+        @Nullable
+        private PartSpecialStorageBus part;
+        @Nullable
+        private MEStorageHost host;
+        private int epoch;
+
         public StorageBusInventory(MEStorage inventory) {
             super(inventory);
+        }
+
+        void bind(PartSpecialStorageBus part) {
+            this.part = part;
+        }
+
+        private void track(@Nullable MEStorageHost host) {
+            var epoch = host == null ? -1 : host.storageEpoch();
+            if (epoch < 0) {
+                if (this.host != null) {
+                    this.host = null;
+                }
+                return;
+            }
+            this.epoch = epoch;
+            if (this.host != host) {
+                this.host = host;
+            }
+        }
+
+        private void checkTarget() {
+            var host = this.host;
+            if (host != null && part != null) {
+                int epoch = host.storageEpoch();
+                if (epoch != this.epoch && !part.retargeting) {
+                    this.epoch = epoch;
+                    part.retarget();
+                }
+            }
+        }
+
+        @Override
+        public void syncDelegate() {
+            checkTarget();
+        }
+
+        @Override
+        public boolean supportsKeyType(AEKeyType<?> type) {
+            checkTarget();
+            return super.supportsKeyType(type);
+        }
+
+        @Override
+        public long insert(AEKey what, long amount, Actionable mode, IActionSource source) {
+            checkTarget();
+            return super.insert(what, amount, mode, source);
+        }
+
+        @Override
+        public long extract(AEKey what, long amount, Actionable mode, IActionSource source) {
+            checkTarget();
+            return super.extract(what, amount, mode, source);
+        }
+
+        @Override
+        public void getAvailableStacks(KeyCounter out) {
+            checkTarget();
+            super.getAvailableStacks(out);
+        }
+
+        @Override
+        public boolean forEachKey(KeyVisitor visitor) {
+            checkTarget();
+            return super.forEachKey(visitor);
         }
 
         public void setAccessRestriction(AccessRestriction setting) {
