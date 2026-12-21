@@ -40,8 +40,8 @@ public class CraftingThread {
     protected final AppEngInternalInventory gridInv;
     protected final InternalInventory gridInvExt;
     protected final CraftingContainer craftingInv;
-    private Direction pushDirection = null;
-    private ItemStack myPattern = ItemStack.EMPTY;
+    protected Direction pushDirection = null;
+    protected ItemStack myPattern = ItemStack.EMPTY;
     protected IMolecularAssemblerSupportedPattern myPlan = null;
     protected double progress = 0;
     protected boolean isAwake = false;

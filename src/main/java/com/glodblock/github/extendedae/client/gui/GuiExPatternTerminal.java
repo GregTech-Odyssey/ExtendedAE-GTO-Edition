@@ -6,6 +6,7 @@ import com.glodblock.github.extendedae.util.FCUtil;
 import com.glodblock.github.extendedae.util.MessageUtil;
 
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.renderer.Rect2i;
@@ -28,6 +29,7 @@ import appeng.api.config.TerminalStyle;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
 import appeng.client.gui.AEBaseScreen;
+import appeng.client.gui.AESubScreen;
 import appeng.client.gui.me.patternaccess.PatternContainerRecord;
 import appeng.client.gui.me.patternaccess.PatternSlot;
 import appeng.client.gui.style.PaletteColor;
@@ -70,6 +72,15 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
 
     private static Consumer<GuiExPatternTerminal<?>> screenInitializer = screen -> {};
     private static boolean sortProviderGroups = true;
+
+    @Nullable
+    public static GuiExPatternTerminal<?> currentTerminal() {
+        var screen = Minecraft.getInstance().screen;
+        while (screen instanceof AESubScreen<?, ?> subScreen) {
+            screen = subScreen.getParent();
+        }
+        return screen instanceof GuiExPatternTerminal<?> terminal ? terminal : null;
+    }
 
     public static void setScreenInitializer(Consumer<GuiExPatternTerminal<?>> initializer) {
         screenInitializer = initializer;

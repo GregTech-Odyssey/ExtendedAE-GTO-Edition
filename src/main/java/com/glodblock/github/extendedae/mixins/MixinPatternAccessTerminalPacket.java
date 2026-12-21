@@ -2,7 +2,6 @@ package com.glodblock.github.extendedae.mixins;
 
 import com.glodblock.github.extendedae.client.gui.GuiExPatternTerminal;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -38,7 +37,8 @@ public abstract class MixinPatternAccessTerminalPacket {
             remap = false,
             cancellable = true)
     private void handleExGui(Player player, CallbackInfo ci) {
-        if (Minecraft.getInstance().screen instanceof GuiExPatternTerminal<?> patternAccessTerminal) {
+        var patternAccessTerminal = GuiExPatternTerminal.currentTerminal();
+        if (patternAccessTerminal != null) {
             if (fullUpdate) {
                 patternAccessTerminal.postFullUpdate(this.inventoryId, sortBy, group, inventorySize, slots);
             } else {
