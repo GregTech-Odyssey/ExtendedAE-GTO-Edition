@@ -55,10 +55,10 @@ public class CraftingMatrixThread extends CraftingThread {
             }
             var cache = LRU.get(cp.getDefinition());
             if (cache != null && cache.isValid()) {
+                super.fillGrid(table, cp);
                 this.forcePlan = true;
                 this.myPlan = cp;
                 this.pushDirection = where;
-                super.fillGrid(table, cp);
                 this.updateSleepiness();
                 this.saveChanges();
                 return true;

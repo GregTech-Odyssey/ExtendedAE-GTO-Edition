@@ -29,8 +29,9 @@ import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.AEItemFilters;
 import appeng.util.inv.filter.IAEItemFilter;
 
+import com.gto.fastcollection.fastutil.OpenCacheHashSet;
+
 import com.glodblock.github.glodium.util.GlodUtil;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -43,7 +44,7 @@ public class TileAssemblerMatrixPattern extends TileAssemblerMatrixFunction impl
     private final AppEngInternalInventory patternInventory;
     private final FilteredInternalInventory exposedInventory;
     private final List<IPatternDetails> patterns = new ArrayList<>();
-    private final ObjectOpenHashSet<IPatternDetails> patternSet = new ObjectOpenHashSet<>();
+    private final OpenCacheHashSet<IPatternDetails> patternSet = new OpenCacheHashSet<>();
 
     public TileAssemblerMatrixPattern(BlockPos pos, BlockState blockState) {
         super(GlodUtil.getTileType(TileAssemblerMatrixPattern.class, TileAssemblerMatrixPattern::new, EPPItemAndBlock.ASSEMBLER_MATRIX_PATTERN), pos, blockState);
