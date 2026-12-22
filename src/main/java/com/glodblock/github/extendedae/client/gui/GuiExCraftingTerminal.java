@@ -13,7 +13,6 @@ import com.glodblock.github.extendedae.util.CacheHolder;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -83,6 +82,12 @@ public class GuiExCraftingTerminal<T extends ContainerExCraftingTerminal> extend
 
     @Override
     public @NotNull List<Component> getTooltipFromContainerItem(@NotNull ItemStack stack) {
+        if (this.menu.getCurrentMode() == CraftingMode.ANVIL && this.hoveredSlot instanceof OutputResultSlot && !stack.isEmpty() && this.getLackXP()) {
+            var itemTooltip = new ArrayList<>(super.getTooltipFromContainerItem(stack));
+            itemTooltip.add(Component.translatable("gui.expatternprovider.anvil.not_enough_xp")
+                    .withStyle(ChatFormatting.RED));
+            return itemTooltip;
+        }
         return super.getTooltipFromContainerItem(stack);
     }
 
@@ -120,21 +125,6 @@ public class GuiExCraftingTerminal<T extends ContainerExCraftingTerminal> extend
             return;
         }
         super.slotClicked(slot, slotIdx, mouseButton, clickType);
-    }
-
-    @Override
-    protected void renderTooltip(GuiGraphics guiGraphics, int x, int y) {
-        if (this.menu.getCurrentMode() == CraftingMode.ANVIL) {
-            if (this.hoveredSlot instanceof OutputResultSlot) {
-                var output = this.hoveredSlot.getItem();
-                if (!output.isEmpty() && this.getLackXP()) {
-                    var itemTooltip = new ArrayList<>(this.getTooltipFromContainerItem(output));
-                    itemTooltip.add(Component.translatable("gui.expatternprovider.anvil.not_enough_xp").withStyle(ChatFormatting.RED));
-                    this.drawTooltip(guiGraphics, x, y, itemTooltip);
-                }
-            }
-        }
-        super.renderTooltip(guiGraphics, x, y);
     }
 
     private boolean getLackXP() {

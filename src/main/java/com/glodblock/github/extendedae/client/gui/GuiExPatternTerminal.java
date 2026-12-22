@@ -530,6 +530,10 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
         for (var entry : slots.int2ObjectEntrySet()) {
             inventory.setItemDirect(entry.getIntKey(), entry.getValue());
         }
+        this.cachedSearches.clear();
+        if (!this.searchOutField.getValue().isEmpty() || !this.searchInField.getValue().isEmpty()) {
+            this.needsRefresh = true;
+        }
     }
 
     @Override
