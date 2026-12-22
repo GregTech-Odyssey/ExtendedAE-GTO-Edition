@@ -165,6 +165,9 @@ public class PartPreciseStorageBus extends PartSpecialStorageBus implements ICon
             }
             var stored = super.extract(what, Long.MAX_VALUE, Actionable.SIMULATE, source);
             if (storageMode.test(stored, threshold)) {
+                if (mode == Actionable.SIMULATE) {
+                    return amount > 0 ? Math.min(stored, amount) : 0;
+                }
                 return super.extract(what, amount, mode, source);
             }
             return 0;
