@@ -55,12 +55,11 @@ public class CraftingMatrixThread extends CraftingThread {
             }
             var cache = LRU.get(cp.getDefinition());
             if (cache != null && cache.isValid()) {
-                super.fillGrid(table, cp);
                 this.forcePlan = true;
                 this.myPlan = cp;
                 this.pushDirection = where;
+                this.fillGridSilently(table, cp);
                 this.updateSleepiness();
-                this.saveChanges();
                 return true;
             }
         }
@@ -155,6 +154,19 @@ public class CraftingMatrixThread extends CraftingThread {
         if (adapter instanceof AECraftingPattern cp && !cp.canSubstitute && !cp.canSubstituteFluids && LRU.get(cp.getDefinition()) == null) {
             LRU.put(cp.getDefinition(), this.makeResult(cp));
         }
+    }
+
+    private void fillGridSilently(KeyCounter[] table, AECraftingPattern pattern) {
+        var inventory = (IntruderInventory) this.gridInv;
+        var stacks = inventory.getStacks();
+        pattern.fillCraftingGrid(table, (slot, stack) -> stacks[slot] = stack);
+        for (var list : table) {
+            list.removeZeros();
+            if (!list.isEmpty()) {
+                throw new RuntimeException("Could not fill grid with some items, including " + list.iterator().next());
+            }
+        }
+        inventory.setStacks(stacks);
     }
 
     private SearchResult makeResult(AECraftingPattern pattern) {
