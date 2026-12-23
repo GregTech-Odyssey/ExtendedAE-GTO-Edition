@@ -4,6 +4,8 @@ import com.glodblock.github.extendedae.ExtendedAE;
 import com.glodblock.github.extendedae.config.EPPConfig;
 
 import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
@@ -12,16 +14,17 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Queue;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -38,6 +41,32 @@ public final class TagExpParser {
                 }
             });
 
+    private static final String[] EMPTY_PARTS = new String[0];
+    private static final TagExpr ALWAYS_FALSE = new TagExpr() {
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return false;
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            return false;
+        }
+    };
+    private static final TagExpr MATCH_ALL = new TagExpr() {
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return !tags.isEmpty();
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            return id != null || holder.tags().findAny().isPresent() || (associateHolder != null && associateHolder.tags().findAny().isPresent());
+        }
+    };
+
     // --- Public API ---
 
     /**
@@ -49,15 +78,11 @@ public final class TagExpParser {
      *
      * @param expression The tag expression string (e.g., "tag1 & (tag2 | tag3)")
      * @return A predicate for evaluating the expression against tag sets. Returns a predicate
-     *         that always evaluates to `true` if the expression is empty or whitespace.
+     *         that always evaluates to {@code false} if the expression is empty or whitespace.
      */
     public static Predicate<Set<String>> compile(String expression) {
         if (expression == null || expression.isBlank()) {
-            // An empty expression matches everything (or could be interpreted as matching nothing,
-            // but matching everything is often more useful for filters where empty means "no filter").
-            // Let's define empty as matching *nothing* for consistency with how filters usually work.
-            // If you want "match all", use "*".
-            return tags -> false;
+            return ALWAYS_FALSE;
         }
         return COMPILED_EXPRESSION_CACHE.getUnchecked(washExpression(expression));
     }
@@ -89,11 +114,18 @@ public final class TagExpParser {
         }
 
         if (holder != null) {
-            // Convert TagKey objects to their string representation for matching.
+            var optKey = holder.unwrapKey();
+            ResourceLocation id = optKey.isPresent() ? optKey.get().location() : null;
+            if (predicate instanceof TagExpr expr) {
+                return expr.testKey(holder, assocateHolder, id);
+            }
+            // Convert TagKey objects to their string representation for external predicates.
             Set<String> tagStrings = Stream.concat(holder.tags(), assocateHolder == null ? Stream.empty() : assocateHolder.tags())
                     .map(tagKey -> tagKey.location().toString())
                     .collect(Collectors.toSet());
-            holder.unwrapKey().ifPresent(resourceKey -> tagStrings.add(resourceKey.location().toString()));
+            if (id != null) {
+                tagStrings.add(id.toString());
+            }
             return predicate.test(tagStrings);
         }
 
@@ -106,24 +138,12 @@ public final class TagExpParser {
         try {
             List<Token> tokens = tokenize(expression);
             Queue<Token> rpn = convertToRPN(tokens);
-            // Return a lambda that captures the RPN queue and evaluates it.
-            return actualTags -> {
-                try {
-                    return evaluateRPN(rpn, actualTags);
-                } catch (IllegalArgumentException e) {
-                    // Log error or handle gracefully? For now, return a predicate that always fails.
-                    if (EPPConfig.debugMode) {
-                        ExtendedAE.LOGGER.error("Failed to evaluate RPN in expression: '{}' - {}", expression, e.getMessage());
-                    }
-                    return false; // RPN is invalid.
-                }
-            };
+            return buildExpr(rpn);
         } catch (IllegalArgumentException e) {
-            // Log error or handle gracefully? For now, return a predicate that always fails.
             if (EPPConfig.debugMode) {
                 ExtendedAE.LOGGER.error("Failed to parse tag expression: '{}' - {}", expression, e.getMessage());
             }
-            return tags -> false; // Expression is invalid, so it matches nothing.
+            return ALWAYS_FALSE;
         }
     }
 
@@ -357,102 +377,333 @@ public final class TagExpParser {
         return outputQueue;
     }
 
-    // --- RPN Evaluator ---
+    // --- Compiled Expression Tree ---
 
-    /**
-     * Evaluates a queue of RPN tokens against a set of actual tags.
-     *
-     * @param rpnQueue   The RPN token queue.
-     * @param actualTags The set of tag strings the item/fluid actually has.
-     * @return True if the expression matches the tags, false otherwise.
-     */
-    private static boolean evaluateRPN(Queue<Token> rpnQueue, Set<String> actualTags) {
-        Deque<Boolean> valueStack = new ArrayDeque<>();
-        // Create a copy to not consume the original queue if it needs to be reused
-        Queue<Token> queueCopy = new LinkedList<>(rpnQueue);
+    private interface TagExpr extends Predicate<Set<String>> {
 
-        while (!queueCopy.isEmpty()) {
-            Token token = queueCopy.poll();
+        boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id);
+    }
 
+    private static TagExpr buildExpr(Queue<Token> rpnQueue) {
+        if (rpnQueue.isEmpty()) {
+            return ALWAYS_FALSE;
+        }
+        Deque<TagExpr> stack = new ArrayDeque<>();
+        for (Token token : rpnQueue) {
             if (token.type == TokenType.TAG) {
-                // Check if any actual tag matches the pattern in the token
-                boolean match = actualTags.stream().anyMatch(tag -> matchesWildcard(token.value, tag));
-                valueStack.push(match);
+                stack.push(compileTagExpr(token.value));
             } else if (token.type == TokenType.OPERATOR) {
                 Operator op = token.op;
-                try {
-                    if (op == Operator.NOT) {
-                        if (valueStack.isEmpty()) throw new IllegalArgumentException("Invalid expression: NOT operator requires one operand.");
-                        boolean operand = valueStack.pop();
-                        valueStack.push(!operand);
-                    } else {
-                        // Binary operators (AND, OR, XOR)
-                        if (valueStack.size() < 2) throw new IllegalArgumentException("Invalid expression: Binary operator '" + op.symbol + "' requires two operands.");
-                        boolean right = valueStack.pop();
-                        boolean left = valueStack.pop();
-                        switch (op) {
-                            case AND:
-                                valueStack.push(left && right);
-                                break;
-                            case OR:
-                                valueStack.push(left || right);
-                                break;
-                            case XOR:
-                                valueStack.push(left ^ right);
-                                break;
-                            default:
-                                throw new IllegalStateException("Unexpected binary operator: " + op); // Should not
-                                                                                                      // happen
-                        }
+                if (op == Operator.NOT) {
+                    if (stack.isEmpty()) {
+                        throw new IllegalArgumentException("Invalid expression: NOT operator requires one operand.");
                     }
-                } catch (NoSuchElementException e) {
-                    // This catches errors if pop() is called on an empty stack
-                    throw new IllegalArgumentException("Invalid RPN expression: Not enough operands for operator '" + op.symbol + "'.");
+                    TagExpr operand = stack.pop();
+                    stack.push(operand instanceof NotExpr not ? not.operand : new NotExpr(operand));
+                } else {
+                    if (stack.size() < 2) {
+                        throw new IllegalArgumentException("Invalid expression: Binary operator '" + op.symbol + "' requires two operands.");
+                    }
+                    TagExpr right = stack.pop();
+                    TagExpr left = stack.pop();
+                    stack.push(switch (op) {
+                        case AND -> new AndExpr(left, right);
+                        case OR -> new OrExpr(left, right);
+                        case XOR -> new XorExpr(left, right);
+                        default -> throw new IllegalStateException("Unexpected binary operator: " + op);
+                    });
                 }
             } else {
-                // LPAREN/RPAREN should not be in the RPN queue
                 throw new IllegalStateException("Unexpected token type in RPN queue: " + token.type);
             }
         }
+        if (stack.size() == 1) {
+            return stack.pop();
+        }
+        throw new IllegalArgumentException("Invalid RPN expression: Evaluation finished with " + stack.size() + " values on the stack (expected 1).");
+    }
 
-        // The final result should be the only value left on the stack
-        if (valueStack.size() == 1) {
-            return valueStack.pop();
-        } else {
-            // If stack is empty or has multiple values, the expression was malformed
-            if (valueStack.isEmpty() && rpnQueue.isEmpty()) return false; // Empty expression evaluates to false
-            throw new IllegalArgumentException("Invalid RPN expression: Evaluation finished with " + valueStack.size() + " values on the stack (expected 1).");
+    private static TagExpr compileTagExpr(@NotNull String pattern) {
+        // 含反斜杠时沿用原正则语义（如 example:test\d），其余走零分配字面量/通配符匹配。
+        if (pattern.indexOf('\\') >= 0) {
+            return new RegexTagExpr(Pattern.compile(toRegex(pattern)));
+        }
+        int firstStar = pattern.indexOf('*');
+        if (firstStar < 0) {
+            return ExactTagExpr.of(pattern);
+        }
+        if (firstStar == 0) {
+            boolean allStars = true;
+            for (int i = 1; i < pattern.length(); i++) {
+                if (pattern.charAt(i) != '*') {
+                    allStars = false;
+                    break;
+                }
+            }
+            if (allStars) {
+                return MATCH_ALL;
+            }
+        }
+        return WildcardTagExpr.of(pattern, firstStar);
+    }
+
+    private static String toRegex(@NotNull String pattern) {
+        var sb = new StringBuilder(pattern.length() + 8);
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            switch (c) {
+                case '.', '(', ')', '[', ']', '{', '}', '?', '+', '^', '$', '|' -> sb.append('\\').append(c);
+                case '*' -> sb.append(".*");
+                default -> sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static final class NotExpr implements TagExpr {
+
+        private final TagExpr operand;
+
+        private NotExpr(TagExpr operand) {
+            this.operand = operand;
+        }
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return !operand.test(tags);
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            return !operand.testKey(holder, associateHolder, id);
         }
     }
 
-    // --- Wildcard Matching ---
+    private static final class AndExpr implements TagExpr {
 
-    /**
-     * Checks if a pattern string matches a text string, allowing for simple wildcards.
-     * A single asterisk (*) matches any sequence of characters in the text.
-     */
-    private static boolean matchesWildcard(@NotNull String pattern, @NotNull String text) {
-        // Fast path for exact match or simple wildcard
-        if (pattern.equals("*") || pattern.equals(text)) {
+        private final TagExpr left;
+        private final TagExpr right;
+
+        private AndExpr(TagExpr left, TagExpr right) {
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return left.test(tags) && right.test(tags);
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            return left.testKey(holder, associateHolder, id) && right.testKey(holder, associateHolder, id);
+        }
+    }
+
+    private static final class OrExpr implements TagExpr {
+
+        private final TagExpr left;
+        private final TagExpr right;
+
+        private OrExpr(TagExpr left, TagExpr right) {
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return left.test(tags) || right.test(tags);
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            return left.testKey(holder, associateHolder, id) || right.testKey(holder, associateHolder, id);
+        }
+    }
+
+    private static final class XorExpr implements TagExpr {
+
+        private final TagExpr left;
+        private final TagExpr right;
+
+        private XorExpr(TagExpr left, TagExpr right) {
+            this.left = left;
+            this.right = right;
+        }
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return left.test(tags) ^ right.test(tags);
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            return left.testKey(holder, associateHolder, id) ^ right.testKey(holder, associateHolder, id);
+        }
+    }
+
+    private static final class ExactTagExpr implements TagExpr {
+
+        private final String literal;
+        @Nullable
+        private final ResourceLocation id;
+
+        private ExactTagExpr(String literal, @Nullable ResourceLocation id) {
+            this.literal = literal;
+            this.id = id;
+        }
+
+        static ExactTagExpr of(String literal) {
+            ResourceLocation rl = literal.indexOf(':') >= 0 ? ResourceLocation.tryParse(literal) : null;
+            return new ExactTagExpr(literal, rl);
+        }
+
+        private boolean matchesTag(TagKey<?> tag) {
+            return id.equals(tag.location());
+        }
+
+        @Override
+        public boolean test(Set<String> tags) {
+            return tags.contains(literal);
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation keyId) {
+            if (id == null) {
+                return false;
+            }
+            if (id.equals(keyId)) {
+                return true;
+            }
+            if (holder.tags().anyMatch(this::matchesTag)) {
+                return true;
+            }
+            return associateHolder != null && associateHolder.tags().anyMatch(this::matchesTag);
+        }
+    }
+
+    private static final class WildcardTagExpr implements TagExpr {
+
+        private final String prefix;
+        private final String suffix;
+        private final String[] middle;
+        private final int minLength;
+
+        private WildcardTagExpr(String prefix, String suffix, String[] middle, int minLength) {
+            this.prefix = prefix;
+            this.suffix = suffix;
+            this.middle = middle;
+            this.minLength = minLength;
+        }
+
+        static WildcardTagExpr of(String pattern, int firstStar) {
+            int lastStar = pattern.lastIndexOf('*');
+            String prefix = pattern.substring(0, firstStar);
+            String suffix = pattern.substring(lastStar + 1);
+            int minLength = prefix.length() + suffix.length();
+            if (firstStar == lastStar) {
+                return new WildcardTagExpr(prefix, suffix, EMPTY_PARTS, minLength);
+            }
+            List<String> parts = new ArrayList<>();
+            int start = firstStar + 1;
+            while (start < lastStar) {
+                int nextStar = pattern.indexOf('*', start);
+                if (nextStar < 0 || nextStar > lastStar) {
+                    nextStar = lastStar;
+                }
+                if (nextStar > start) {
+                    String part = pattern.substring(start, nextStar);
+                    parts.add(part);
+                    minLength += part.length();
+                }
+                start = nextStar + 1;
+            }
+            return new WildcardTagExpr(prefix, suffix, parts.isEmpty() ? EMPTY_PARTS : parts.toArray(EMPTY_PARTS), minLength);
+        }
+
+        private boolean matches(String text) {
+            int len = text.length();
+            if (len < minLength) {
+                return false;
+            }
+            if (!prefix.isEmpty() && !text.startsWith(prefix)) {
+                return false;
+            }
+            if (!suffix.isEmpty() && !text.endsWith(suffix)) {
+                return false;
+            }
+            if (middle.length == 0) {
+                return true;
+            }
+            int pos = prefix.length();
+            int limit = len - suffix.length();
+            for (String part : middle) {
+                int idx = text.indexOf(part, pos);
+                if (idx < 0 || idx + part.length() > limit) {
+                    return false;
+                }
+                pos = idx + part.length();
+            }
             return true;
         }
 
-        // Escape regex special chars except * which we convert to .*
-        String regex = pattern
-                .replace(".", "\\.")
-                .replace("(", "\\(")
-                .replace(")", "\\)")
-                .replace("[", "\\[")
-                .replace("]", "\\]")
-                .replace("{", "\\{")
-                .replace("}", "\\}")
-                .replace("?", "\\?")
-                .replace("+", "\\+")
-                .replace("^", "\\^")
-                .replace("$", "\\$")
-                .replace("|", "\\|")
-                .replace("*", ".*");
+        private boolean matchesTag(TagKey<?> tag) {
+            return matches(tag.location().toString());
+        }
 
-        return text.matches(regex);
+        @Override
+        public boolean test(Set<String> tags) {
+            for (String tag : tags) {
+                if (matches(tag)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            if (id != null && matches(id.toString())) {
+                return true;
+            }
+            if (holder.tags().anyMatch(this::matchesTag)) {
+                return true;
+            }
+            return associateHolder != null && associateHolder.tags().anyMatch(this::matchesTag);
+        }
+    }
+
+    private static final class RegexTagExpr implements TagExpr {
+
+        private final Pattern pattern;
+
+        private RegexTagExpr(Pattern pattern) {
+            this.pattern = pattern;
+        }
+
+        private boolean matchesTag(TagKey<?> tag) {
+            return pattern.matcher(tag.location().toString()).matches();
+        }
+
+        @Override
+        public boolean test(Set<String> tags) {
+            for (String tag : tags) {
+                if (pattern.matcher(tag).matches()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
+            if (id != null && pattern.matcher(id.toString()).matches()) {
+                return true;
+            }
+            if (holder.tags().anyMatch(this::matchesTag)) {
+                return true;
+            }
+            return associateHolder != null && associateHolder.tags().anyMatch(this::matchesTag);
+        }
     }
 }

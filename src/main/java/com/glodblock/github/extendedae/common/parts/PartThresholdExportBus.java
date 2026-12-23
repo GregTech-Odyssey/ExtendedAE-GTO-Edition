@@ -10,12 +10,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
 
+import appeng.api.config.Actionable;
 import appeng.api.config.Settings;
 import appeng.api.networking.IGrid;
-import appeng.api.networking.storage.IStorageService;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
-import appeng.api.stacks.GenericStack;
 import appeng.core.AppEngBase;
 import appeng.parts.PartModel;
 import appeng.parts.automation.ExportBusPart;
@@ -23,7 +22,6 @@ import appeng.parts.automation.StackWorldBehaviors;
 import appeng.util.ConfigInventory;
 import appeng.util.SettingsFrom;
 
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -101,12 +99,27 @@ public class PartThresholdExportBus extends ExportBusPart {
         for (x = 0; x < this.availableSlots() && context.hasOperationsLeft(); x++) {
             final int slotToExport = this.getStartingSlot(schedulingMode, x);
             var stack = getConfig().getStack(slotToExport);
-            if (stack == null || !checkAmount(stack, storageService)) {
+            if (stack == null) {
                 continue;
             }
             var what = stack.what();
+            long threshold = stack.amount();
+            long stored = storageService.getCachedInventory().get(what);
             var transferFactor = what.getAmountPerOperation();
             long amount = (long) context.getOperationsRemaining() * transferFactor;
+            if (this.mode == ThresholdMode.GREATER) {
+                if (stored <= threshold) {
+                    continue;
+                }
+                // 同一刻内其他总线或重复配置槽可能已经取走了部分库存。
+                long limit = threshold + Math.min(amount, stored - threshold);
+                amount = storageService.getInventory().extract(what, limit, Actionable.SIMULATE, context.getActionSource()) - threshold;
+                if (amount <= 0) {
+                    continue;
+                }
+            } else if (stored > threshold) {
+                continue;
+            }
             amount = getExportStrategy().transfer(context, what, amount);
             if (amount > 0) {
                 context.reduceOperationsRemaining(Math.max(1, amount / transferFactor));
@@ -119,18 +132,6 @@ public class PartThresholdExportBus extends ExportBusPart {
         }
 
         return context.hasDoneWork();
-    }
-
-    private boolean checkAmount(@NotNull GenericStack stack, @NotNull IStorageService service) {
-        long thr = stack.amount();
-        long stored = service.getCachedInventory().get(stack.what());
-        if (this.mode == ThresholdMode.GREATER) {
-            return stored >= thr;
-        } else if (this.mode == ThresholdMode.LOWER) {
-            return stored <= thr;
-        } else {
-            return false;
-        }
     }
 
     @Override

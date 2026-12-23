@@ -9,6 +9,7 @@ import com.glodblock.github.extendedae.util.Ae2Reflect;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
 
 import appeng.api.behaviors.StackTransferContext;
 import appeng.api.config.Actionable;
@@ -16,13 +17,16 @@ import appeng.api.config.RedstoneMode;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingService;
+import appeng.api.networking.storage.IStorageService;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.StorageHelper;
 import appeng.core.AppEngBase;
 import appeng.core.definitions.AEItems;
+import appeng.helpers.externalstorage.GenericStackInv;
 import appeng.parts.PartModel;
 import appeng.parts.automation.ExportBusPart;
 import appeng.parts.automation.StackWorldBehaviors;
@@ -43,6 +47,7 @@ public class PartPreciseExportBus extends ExportBusPart {
     public static final PartModel MODELS_ON = new PartModel(MODELS.get(0), MODELS.get(1));
     public static final PartModel MODELS_HAS_CHANNEL = new PartModel(MODELS.get(0), MODELS.get(3));
     private ConfigInventory config;
+    private GenericStackInv pending;
     private BatchMode mode = BatchMode.EXACT;
 
     public PartPreciseExportBus(IPartItem<?> partItem) {
@@ -61,6 +66,13 @@ public class PartPreciseExportBus extends ExportBusPart {
     public void readFromNBT(CompoundTag extra) {
         super.readFromNBT(extra);
         this.config.readFromChildTag(extra, "config2");
+        if (extra.contains("pendingCrafts")) {
+            var inv = ConfigInventory.configStacks(null, this.config.size(), null, true);
+            inv.readFromChildTag(extra, "pendingCrafts");
+            this.pending = inv.isEmpty() ? null : inv;
+        } else {
+            this.pending = null;
+        }
         this.mode = BatchMode.values()[extra.getByte("mode")];
     }
 
@@ -68,6 +80,11 @@ public class PartPreciseExportBus extends ExportBusPart {
     public void writeToNBT(CompoundTag extra) {
         super.writeToNBT(extra);
         this.config.writeToChildTag(extra, "config2");
+        if (this.pending != null) {
+            this.pending.writeToChildTag(extra, "pendingCrafts");
+        } else {
+            extra.remove("pendingCrafts");
+        }
         extra.putByte("mode", (byte) this.mode.ordinal());
     }
 
@@ -87,6 +104,109 @@ public class PartPreciseExportBus extends ExportBusPart {
         return isUpgradedWith(AEItems.CRAFTING_CARD);
     }
 
+    @Override
+    public void addAdditionalDrops(List<ItemStack> drops, boolean wrenched) {
+        super.addAdditionalDrops(drops, wrenched);
+        if (pending != null) {
+            for (int i = 0; i < pending.size(); i++) {
+                var stack = pending.getStack(i);
+                if (stack != null) {
+                    stack.what().addDrops(stack.amount(), drops, getLevel(), getBlockEntity().getBlockPos());
+                }
+            }
+        }
+    }
+
+    @Override
+    public void clearContent() {
+        super.clearContent();
+        pending = null;
+    }
+
+    @SuppressWarnings("UnstableApiUsage")
+    @Override
+    public long insertCraftedItems(ICraftingLink link, AEKey what, long amount, Actionable mode) {
+        if (amount <= 0 || !getMainNode().isActive() || getMainNode().getGrid() == null) {
+            return 0;
+        }
+        int slot = Ae2Reflect.getCraftingSlot(this, link);
+        if (slot < 0 || slot >= availableSlots()) {
+            return 0;
+        }
+        var stack = getConfig().getStack(slot);
+        if (stack == null || stack.what() != what) {
+            return 0;
+        }
+        var held = pending == null ? null : pending.getStack(slot);
+        if (held != null && held.what() != what) {
+            return 0;
+        }
+        long batch = stack.amount();
+        long buffered = held == null ? 0 : held.amount();
+        long needed = batch - buffered;
+        if (needed <= 0) {
+            return 0;
+        }
+        // CPU 可分次回送，拒收的部分会流向网络，不会重试同一次交付。
+        if (amount < needed) {
+            if (mode == Actionable.MODULATE) {
+                if (pending == null) {
+                    pending = ConfigInventory.configStacks(null, config.size(), null, true);
+                }
+                long stored = pending.insert(slot, what, amount, mode);
+                if (stored > 0) {
+                    getHost().markForSave();
+                }
+                return stored;
+            }
+            return amount;
+        }
+        if (getExportStrategy().push(what, batch, Actionable.SIMULATE) != batch) {
+            return 0;
+        }
+        if (mode == Actionable.SIMULATE) {
+            return needed;
+        }
+        long pushed = getExportStrategy().push(what, batch, mode);
+        if (pushed > 0) {
+            throughputCounter.remove(what, pushed);
+        }
+        if (buffered > 0 && pushed > 0) {
+            pushed -= pending.extract(slot, what, pushed, mode);
+            if (pending.isEmpty()) {
+                pending = null;
+            }
+            getHost().markForSave();
+        }
+        return pushed;
+    }
+
+    private void flushOrphanedPending(IStorageService storageService) {
+        int activeSlots = availableSlots();
+        var inv = storageService.getInventory();
+        boolean changed = false;
+        for (int i = 0; i < pending.size(); i++) {
+            var held = pending.getStack(i);
+            if (held == null) {
+                continue;
+            }
+            var cfg = i < activeSlots ? getConfig().getStack(i) : null;
+            if (cfg == null || cfg.what() != held.what() || held.amount() >= cfg.amount()) {
+                long returned = inv.insert(held.what(), held.amount(), Actionable.MODULATE, this.source);
+                if (returned > 0) {
+                    pending.extract(i, held.what(), returned, Actionable.MODULATE);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            if (pending.isEmpty()) {
+                pending = null;
+            }
+            getHost().markForSave();
+        }
+    }
+
     @SuppressWarnings("UnstableApiUsage")
     private void attemptCrafting(StackTransferContext context, ICraftingService cg, int slotToExport, AEKey what, long targetAmount) {
         var amount = getExportStrategy().push(what, targetAmount, Actionable.SIMULATE);
@@ -100,6 +220,9 @@ public class PartPreciseExportBus extends ExportBusPart {
     @Override
     protected boolean doBusWork(IGrid grid) {
         var storageService = grid.getStorageService();
+        if (this.pending != null) {
+            flushOrphanedPending(storageService);
+        }
         var cg = grid.getCraftingService();
         var schedulingMode = this.getConfigManager().getSetting(Settings.SCHEDULING_MODE);
 
