@@ -57,9 +57,6 @@ public class GuiAssemblerMatrix extends AEBaseScreen<ContainerAssemblerMatrix> i
     private static final int GUI_PADDING_X = 8;
     private static final int SLOT_SIZE = 18;
     private static final ResourceLocation BG = AppEng.makeId("textures/guis/assembler_matrix.png");
-    private static final Rect2i EMPTY_ROW1 = new Rect2i(0, 199, 162, 18);
-    private static final Rect2i EMPTY_ROW2 = new Rect2i(0, 217, 162, 18);
-    private static final Rect2i EMPTY_ROW3 = new Rect2i(0, 235, 162, 18);
     private final Map<String, Consumer<Paras>> actions = createHolder();
     private final Scrollbar scrollbar;
     private final Long2ReferenceMap<PatternInfo> infos = new Long2ReferenceOpenHashMap<>();
@@ -143,18 +140,9 @@ public class GuiAssemblerMatrix extends AEBaseScreen<ContainerAssemblerMatrix> i
     @Override
     public void drawBG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY, float partialTicks) {
         super.drawBG(guiGraphics, offsetX, offsetY, mouseX, mouseY, partialTicks);
-        int size = this.rows.size();
-        if (size < 4) {
-            while (size < 4) {
-                if (size == 0) {
-                    blit(guiGraphics, offsetX + GUI_PADDING_X - 1, offsetY + SLOT_SIZE * size + 30, EMPTY_ROW1);
-                } else if (size == 3) {
-                    blit(guiGraphics, offsetX + GUI_PADDING_X - 1, offsetY + SLOT_SIZE * size + 30, EMPTY_ROW3);
-                } else {
-                    blit(guiGraphics, offsetX + GUI_PADDING_X - 1, offsetY + SLOT_SIZE * size + 30, EMPTY_ROW2);
-                }
-                size++;
-            }
+        // Keep the outer border and cover only the unused grid interior.
+        for (int row = this.rows.size(); row < 4; row++) {
+            guiGraphics.blit(BG, offsetX + GUI_PADDING_X, offsetY + 31 + row * ROW_HEIGHT, 0, 203, 160, row == 3 ? 16 : ROW_HEIGHT);
         }
     }
 
@@ -184,10 +172,6 @@ public class GuiAssemblerMatrix extends AEBaseScreen<ContainerAssemblerMatrix> i
             return;
         }
         super.slotClicked(slot, slotIdx, mouseButton, clickType);
-    }
-
-    private void blit(GuiGraphics guiGraphics, int offsetX, int offsetY, Rect2i srcRect) {
-        guiGraphics.blit(BG, offsetX, offsetY, srcRect.getX(), srcRect.getY(), srcRect.getWidth(), srcRect.getHeight());
     }
 
     private void resetScrollbar() {

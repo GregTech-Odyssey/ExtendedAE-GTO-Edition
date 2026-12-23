@@ -3,21 +3,21 @@
   "slots": {
     "EX_2": {
       "left": 36,
-      "bottom": 132
+      "bottom": 134
     },
     "EX_3": {
       "left": 73,
-      "bottom": 132
+      "bottom": 134
     },
     "EX_4": {
       "left": 126,
-      "bottom": 132
+      "bottom": 134
     }
   },
   "widgets": {
     "rename_input": {
       "left": 35,
-      "bottom": 151,
+      "bottom": 153,
       "width": 89,
       "height": 12
     }
