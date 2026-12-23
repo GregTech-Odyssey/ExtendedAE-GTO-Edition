@@ -213,9 +213,7 @@ public class TileExMolecularAssembler extends AENetworkInvBlockEntity implements
     public TickingRequest getTickingRequest(IGridNode node) {
         var isAwake = false;
         for (var t : this.threads) {
-            t.recalculatePlan();
-            t.updateSleepiness();
-            isAwake |= t.isAwake();
+            isAwake |= t.prepareForTicking();
         }
         return new TickingRequest(1, 1, !isAwake, false);
     }

@@ -72,6 +72,7 @@ public class CraftingThread {
     public boolean acceptJob(IPatternDetails patternDetails, KeyCounter[] table, Direction where) {
         if (this.myPattern.isEmpty()) {
             if (this.gridInv.isEmpty() && patternDetails instanceof IMolecularAssemblerSupportedPattern pattern) {
+                if (table.length != pattern.getInputs().length) return false;
                 // Snapshot the pushed ingredients so a rejected push can hand them back untouched.
                 var backup = copyTable(table);
 
@@ -82,8 +83,8 @@ public class CraftingThread {
 
                 // A push the grid cannot assemble must be refused here. Accepting it fills the grid while
                 // hasMats() stays false, so the thread sleeps with a stored plan and no later push can get in.
-                if (this.hasMats()) {
-                    this.updateSleepiness();
+                if (allConsumed(table) && this.hasMats()) {
+                    this.setAwake(true);
                     this.saveChanges();
                     return true;
                 }
@@ -206,13 +207,15 @@ public class CraftingThread {
         this.updateSleepiness();
     }
 
-    /**
-     * Drops a plan that can no longer be assembled. The grid keeps its items: with the plan gone they all count as
-     * invalid, so ejectHeldItems() hands one back per tick and none are lost.
-     */
-    private void abortPlan() {
-        this.progress = 0;
-        this.reset();
+    public boolean prepareForTicking() {
+        this.recalculatePlan();
+        this.updateSleepiness();
+        // The plan can be decoded before the grid is restored. Only check for stranded inputs after both are loaded.
+        if (!this.isAwake && !this.gridInv.isEmpty() && this.myPattern.isEmpty()) {
+            this.progress = 0;
+            this.reset();
+        }
+        return this.isAwake;
     }
 
     private void clearGrid() {
@@ -254,10 +257,6 @@ public class CraftingThread {
                 if (myPlan == null) {
                     AELog.warn("Unable to restore auto-crafting pattern after load: %s", myPattern);
                     this.forcePlan = false;
-                } else if (!this.gridInv.isEmpty() && !this.hasMats()) {
-                    // The restored plan no longer matches the restored grid. Nothing would wake the thread again
-                    // and acceptJob() refuses new work while the grid is occupied, so drop the plan here.
-                    this.abortPlan();
                 }
             }
             return;
@@ -349,20 +348,24 @@ public class CraftingThread {
 
     public void fillGrid(KeyCounter[] table, IMolecularAssemblerSupportedPattern adapter) {
         adapter.fillCraftingGrid(table, this.gridInv::setItemDirect);
-        // Sanity check
+    }
+
+    protected static boolean allConsumed(KeyCounter[] table) {
         for (var list : table) {
             list.removeZeros();
-            if (!list.isEmpty()) {
-                throw new RuntimeException("Could not fill grid with some items, including " + list.iterator().next());
-            }
+            if (!list.isEmpty()) return false;
         }
+        return true;
     }
 
     public void updateSleepiness() {
-        final boolean wasEnabled = this.isAwake;
-        this.isAwake = this.myPlan != null && this.hasMats() || this.canPush();
-        if (wasEnabled != this.isAwake) {
-            this.accepter.send(this.isAwake);
+        this.setAwake(this.myPlan != null && this.hasMats() || this.canPush());
+    }
+
+    protected final void setAwake(boolean awake) {
+        if (this.isAwake != awake) {
+            this.isAwake = awake;
+            this.accepter.send(awake);
         }
     }
 
