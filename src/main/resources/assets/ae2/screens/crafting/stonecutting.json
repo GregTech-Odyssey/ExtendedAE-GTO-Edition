@@ -3,17 +3,17 @@
   "slots": {
     "STONECUTTING_INPUT": {
       "left": 36,
-      "bottom": 157
+      "bottom": 159
     },
     "EX_1": {
       "left": 36,
-      "bottom": 119
+      "bottom": 121
     }
   },
   "widgets": {
     "stonecuttingScrollbar": {
       "left": 134,
-      "bottom": 157,
+      "bottom": 159,
       "height": 54
     }
   }
