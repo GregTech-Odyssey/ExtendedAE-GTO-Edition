@@ -183,6 +183,14 @@ public class PartPreciseExportBus extends ExportBusPart {
 
     private void flushOrphanedPending(IStorageService storageService) {
         int activeSlots = availableSlots();
+        // 63 个槽位，同一种资源也可能对应多个独立任务。
+        long activeJobs = 0;
+        for (var link : getRequestedJobs()) {
+            if (!link.isDone() && !link.isCanceled()) {
+                int slot = Ae2Reflect.getCraftingSlot(this, link);
+                if (slot >= 0) activeJobs |= 1L << slot;
+            }
+        }
         var inv = storageService.getInventory();
         boolean changed = false;
         for (int i = 0; i < pending.size(); i++) {
@@ -191,7 +199,7 @@ public class PartPreciseExportBus extends ExportBusPart {
                 continue;
             }
             var cfg = i < activeSlots ? getConfig().getStack(i) : null;
-            if (cfg == null || cfg.what() != held.what() || held.amount() >= cfg.amount()) {
+            if ((activeJobs & (1L << i)) == 0 || cfg == null || cfg.what() != held.what() || held.amount() >= cfg.amount()) {
                 long returned = inv.insert(held.what(), held.amount(), Actionable.MODULATE, this.source);
                 if (returned > 0) {
                     pending.extract(i, held.what(), returned, Actionable.MODULATE);
@@ -209,6 +217,9 @@ public class PartPreciseExportBus extends ExportBusPart {
 
     @SuppressWarnings("UnstableApiUsage")
     private void attemptCrafting(StackTransferContext context, ICraftingService cg, int slotToExport, AEKey what, long targetAmount) {
+        if (pending != null && pending.getStack(slotToExport) != null) {
+            return;
+        }
         var amount = getExportStrategy().push(what, targetAmount, Actionable.SIMULATE);
         if (amount == targetAmount) {
             requestCrafting(cg, slotToExport, what, amount);
