@@ -28,6 +28,8 @@ import appeng.api.config.ShowPatternProviders;
 import appeng.api.config.TerminalStyle;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKeyObjectMap;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.AESubScreen;
 import appeng.client.gui.me.patternaccess.PatternContainerRecord;
@@ -156,8 +158,7 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
 
     protected final Map<String, Set<Object>> cachedSearches = new WeakHashMap<>();
     // Cache for decoded pattern search data to avoid repeated pattern.decode() calls
-    // Key is computed from ItemStack item + NBT hash
-    private final Int2ObjectOpenHashMap<PatternSearchData> patternSearchCache = new Int2ObjectOpenHashMap<>();
+    private final AEKeyObjectMap<AEItemKey, PatternSearchData> patternSearchCache = new AEKeyObjectMap<>();
     private boolean needsRefresh = false;
     protected final Set<ItemStack> matchedStack = new ObjectOpenCustomHashSet<>(new Hash.Strategy<>() {
 
@@ -541,6 +542,10 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
         for (var entry : slots.int2ObjectEntrySet()) {
             inventory.setItemDirect(entry.getIntKey(), entry.getValue());
         }
+        this.cachedSearches.clear();
+        if (!this.searchOutField.getValue().isEmpty() || !this.searchInField.getValue().isEmpty()) {
+            this.needsRefresh = true;
+        }
     }
 
     @Override
@@ -704,20 +709,13 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
      */
     @Nullable
     private PatternSearchData getOrComputePatternSearchData(ItemStack itemStack) {
-        // Compute stable cache key from item + NBT
-        int cacheKey = itemStack.getItem().hashCode();
-        if (itemStack.hasTag()) {
-            cacheKey = cacheKey * 31 + itemStack.getTag().hashCode();
+        if (!(itemStack.getItem() instanceof EncodedPatternItem pattern)) {
+            return null;
         }
 
+        var cacheKey = AEItemKey.of(itemStack);
         if (this.patternSearchCache.containsKey(cacheKey)) {
             return this.patternSearchCache.get(cacheKey);
-        }
-
-        // Decode pattern and cache the tokenized names
-        if (!(itemStack.getItem() instanceof EncodedPatternItem pattern)) {
-            this.patternSearchCache.put(cacheKey, null);
-            return null;
         }
 
         IPatternDetails result = pattern.decode(itemStack, this.menu.getPlayer().level(), false);
