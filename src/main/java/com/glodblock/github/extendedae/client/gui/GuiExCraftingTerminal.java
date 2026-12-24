@@ -9,7 +9,6 @@ import com.glodblock.github.extendedae.client.gui.widget.panel.SmithingPanel;
 import com.glodblock.github.extendedae.client.gui.widget.panel.StonecutterPanel;
 import com.glodblock.github.extendedae.container.ContainerExCraftingTerminal;
 import com.glodblock.github.extendedae.network.EPPNetworkHandler;
-import com.glodblock.github.extendedae.util.CacheHolder;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -50,7 +49,6 @@ public class GuiExCraftingTerminal<T extends ContainerExCraftingTerminal> extend
     private final Map<CraftingMode, ExPanel> modePanels = new EnumMap<>(CraftingMode.class);
     private final Map<CraftingMode, TabButton> modeTabButtons = new EnumMap<>(CraftingMode.class);
     private final Map<String, Consumer<Paras>> actions = createHolder();
-    private final CacheHolder<Boolean> lackXP = CacheHolder.empty();
 
     public GuiExCraftingTerminal(T menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
@@ -82,7 +80,7 @@ public class GuiExCraftingTerminal<T extends ContainerExCraftingTerminal> extend
 
     @Override
     public @NotNull List<Component> getTooltipFromContainerItem(@NotNull ItemStack stack) {
-        if (this.menu.getCurrentMode() == CraftingMode.ANVIL && this.hoveredSlot instanceof OutputResultSlot && !stack.isEmpty() && this.getLackXP()) {
+        if (this.menu.lacksAnvilXP && this.menu.getCurrentMode() == CraftingMode.ANVIL && this.hoveredSlot instanceof OutputResultSlot && !stack.isEmpty()) {
             var itemTooltip = new ArrayList<>(super.getTooltipFromContainerItem(stack));
             itemTooltip.add(Component.translatable("gui.expatternprovider.anvil.not_enough_xp")
                     .withStyle(ChatFormatting.RED));
@@ -125,16 +123,6 @@ public class GuiExCraftingTerminal<T extends ContainerExCraftingTerminal> extend
             return;
         }
         super.slotClicked(slot, slotIdx, mouseButton, clickType);
-    }
-
-    private boolean getLackXP() {
-        if (this.lackXP.isEmpty()) {
-            this.lackXP.update(this.menu.getAndPerformAnvilCraft(this.getPlayer(), true).isEmpty());
-        }
-        if (((System.currentTimeMillis() / 250) & 1) != 0) {
-            this.lackXP.update(this.menu.getAndPerformAnvilCraft(this.getPlayer(), true).isEmpty());
-        }
-        return this.lackXP.get();
     }
 
     private void playSound(int index) {
