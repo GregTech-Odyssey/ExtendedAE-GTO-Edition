@@ -77,6 +77,12 @@ public final class TagExpParser {
      */
     @SuppressWarnings("deprecation") // Holder::tags is deprecated but necessary here.
     public static boolean evaluate(Predicate<Set<String>> predicate, Object key) {
+        Set<String> values = namesOf(key);
+        return !values.isEmpty() && predicate.test(values);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static Set<String> namesOf(Object key) {
         Holder<?> holder = null;
         Holder<?> assocateHolder = null;
         if (key instanceof Item item) {
@@ -94,10 +100,42 @@ public final class TagExpParser {
                     .map(tagKey -> tagKey.location().toString())
                     .collect(Collectors.toSet());
             holder.unwrapKey().ifPresent(resourceKey -> tagStrings.add(resourceKey.location().toString()));
-            return predicate.test(tagStrings);
+            return tagStrings;
         }
 
-        return false; // Cannot evaluate if not an Item or Fluid with tags.
+        return Set.of();
+    }
+
+    public static int errorPosition(String text) {
+        boolean operand = true;
+        int depth = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c)) continue;
+            if (operand) {
+                if (c == '!') continue;
+                if (c == '(') {
+                    depth++;
+                    continue;
+                }
+                if (!isName(c)) return i + 1;
+                while (i + 1 < text.length() && isName(text.charAt(i + 1))) i++;
+                operand = false;
+            } else if (c == ')') {
+                if (--depth < 0) return i + 1;
+            } else if (c == '&' || c == '|' || c == '^') {
+                if (c != '^' && i + 1 < text.length() && text.charAt(i + 1) == c) i++;
+                operand = true;
+            } else {
+                return i + 1;
+            }
+        }
+        return depth != 0 || operand && !text.isBlank() ? text.length() + 1 : 0;
+    }
+
+    private static boolean isName(char c) {
+        return c == '*' || c == ':' || c == '/' || c == '.' || c == '_' || c == '-' ||
+                c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
     }
 
     // --- Internal Implementation ---
@@ -437,22 +475,21 @@ public final class TagExpParser {
             return true;
         }
 
-        // Escape regex special chars except * which we convert to .*
-        String regex = pattern
-                .replace(".", "\\.")
-                .replace("(", "\\(")
-                .replace(")", "\\)")
-                .replace("[", "\\[")
-                .replace("]", "\\]")
-                .replace("{", "\\{")
-                .replace("}", "\\}")
-                .replace("?", "\\?")
-                .replace("+", "\\+")
-                .replace("^", "\\^")
-                .replace("$", "\\$")
-                .replace("|", "\\|")
-                .replace("*", ".*");
-
-        return text.matches(regex);
+        if (pattern.indexOf('*') == -1) return false;
+        int p = 0, t = 0, star = -1, start = 0;
+        while (t < text.length()) {
+            if (p < pattern.length() && pattern.charAt(p) == '*') {
+                star = p++;
+                start = t;
+            } else if (p < pattern.length() && pattern.charAt(p) == text.charAt(t)) {
+                p++;
+                t++;
+            } else if (star >= 0) {
+                p = star + 1;
+                t = ++start;
+            } else return false;
+        }
+        while (p < pattern.length() && pattern.charAt(p) == '*') p++;
+        return p == pattern.length();
     }
 }

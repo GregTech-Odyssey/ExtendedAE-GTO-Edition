@@ -58,6 +58,7 @@ public class ExtendedAE {
     }
 
     public void commonSetup(FMLCommonSetupEvent event) {
+        if (LoadList.GT) event.enqueueWork(() -> com.glodblock.github.extendedae.xmod.gregtech.TagBusEditor.init());
         event.enqueueWork(EAERegistryHandler.INSTANCE::onInit);
         event.enqueueWork(EPPNetworkHandler.INSTANCE::init);
     }

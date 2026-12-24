@@ -1,6 +1,7 @@
 package com.glodblock.github.extendedae.common.parts;
 
 import com.glodblock.github.extendedae.ExtendedAE;
+import com.glodblock.github.extendedae.common.me.taglist.TagBus;
 import com.glodblock.github.extendedae.common.me.taglist.TagPriorityList;
 import com.glodblock.github.extendedae.common.me.taglist.TagStackTransferContext;
 import com.glodblock.github.extendedae.common.parts.base.PartSpecialExportBus;
@@ -26,7 +27,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 @SuppressWarnings("UnstableApiUsage")
-public class PartTagExportBus extends PartSpecialExportBus {
+public class PartTagExportBus extends PartSpecialExportBus implements TagBus {
 
     public static final ResourceLocation MODEL_BASE = new ResourceLocation(ExtendedAE.MODID, "part/tag_export_bus_base");
 
@@ -68,16 +69,9 @@ public class PartTagExportBus extends PartSpecialExportBus {
     @Override
     public void importSettings(SettingsFrom mode, CompoundTag input, @Nullable Player player) {
         super.importSettings(mode, input, player);
-        if (input.contains("ore_dict_exp")) {
-            this.oreExpWhite = input.getString("ore_dict_exp");
-        } else {
-            this.oreExpWhite = "";
-        }
-        if (input.contains("ore_dict_exp_2")) {
-            this.oreExpBlack = input.getString("ore_dict_exp_2");
-        } else {
-            this.oreExpBlack = "";
-        }
+        this.oreExpWhite = input.getString("ore_dict_exp");
+        this.oreExpBlack = input.getString("ore_dict_exp_2");
+        filter = null;
     }
 
     @Override
@@ -93,20 +87,13 @@ public class PartTagExportBus extends PartSpecialExportBus {
         return isWhite ? this.oreExpWhite : this.oreExpBlack;
     }
 
-    public void setTagFilter(String exp, boolean isWhite) {
-        if (isWhite) {
-            if (!exp.equals(this.oreExpWhite)) {
-                this.oreExpWhite = exp;
-                this.filter = null;
-                this.getHost().markForSave();
-            }
-        } else {
-            if (!exp.equals(this.oreExpBlack)) {
-                this.oreExpBlack = exp;
-                this.filter = null;
-                this.getHost().markForSave();
-            }
-        }
+    @Override
+    public void setTagFilters(String white, String black) {
+        if (white.equals(oreExpWhite) && black.equals(oreExpBlack)) return;
+        oreExpWhite = white;
+        oreExpBlack = black;
+        filter = null;
+        getHost().markForSave();
     }
 
     @Override

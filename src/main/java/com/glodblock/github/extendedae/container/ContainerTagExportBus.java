@@ -1,6 +1,8 @@
 package com.glodblock.github.extendedae.container;
 
 import com.glodblock.github.extendedae.common.parts.PartTagExportBus;
+import com.glodblock.github.extendedae.xmod.LoadList;
+import com.glodblock.github.extendedae.xmod.gregtech.TagBusEditor;
 
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -38,10 +40,11 @@ public class ContainerTagExportBus extends UpgradeableMenu<PartTagExportBus> imp
 
     public ContainerTagExportBus(int id, Inventory ip, PartTagExportBus host) {
         super(TYPE, id, ip, host);
-        this.tagSelection = new TagSelectionSlots(this::addSlot);
+        this.tagSelection = LoadList.GT ? null : new TagSelectionSlots(this::addSlot);
         this.exp = host.getTagFilter(true);
         this.exp2 = host.getTagFilter(false);
-        this.actions.put("set", o -> this.setExp(o.get(0), o.get(1)));
+        if (LoadList.GT) registerClientAction("edit_filter", Boolean.class, this::edit);
+        else this.actions.put("set", o -> this.setExp(o.get(0), o.get(1)));
     }
 
     @Override
@@ -54,7 +57,13 @@ public class ContainerTagExportBus extends UpgradeableMenu<PartTagExportBus> imp
         return false;
     }
 
+    public void edit(boolean white) {
+        if (isClientSide()) sendClientAction("edit_filter", white);
+        else if (LoadList.GT) TagBusEditor.open(this, white);
+    }
+
     public void setExp(String exp, boolean isWhite) {
+        if (exp.length() > 1024) return;
         if (isWhite) {
             this.exp = exp;
         } else {
@@ -64,8 +73,7 @@ public class ContainerTagExportBus extends UpgradeableMenu<PartTagExportBus> imp
 
     @Override
     public void removed(@NotNull Player player) {
-        this.getHost().setTagFilter(this.exp, true);
-        this.getHost().setTagFilter(this.exp2, false);
+        if (!LoadList.GT && !isClientSide()) getHost().setTagFilters(exp, exp2);
         super.removed(player);
     }
 

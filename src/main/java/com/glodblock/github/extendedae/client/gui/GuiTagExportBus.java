@@ -34,6 +34,12 @@ public class GuiTagExportBus extends UpgradeableScreen<ContainerTagExportBus> {
         this.redstoneMode = new ServerSettingToggleButton<>(Settings.REDSTONE_CONTROLLED, RedstoneMode.IGNORE);
         addToLeftToolbar(this.redstoneMode);
 
+        if (com.glodblock.github.extendedae.xmod.LoadList.GT) {
+            filterInputs = filterInputs2 = null;
+            TagSelectionWidget.summaries(this, menu.exp, menu.exp2, menu::edit);
+            return;
+        }
+
         var placeholder = Component.translatable("gui.expatternprovider.tag_storage_bus.tooltip");
 
         this.filterInputs = new MultilineTextFieldWidget(this.font, 0, 0, 160, 26, placeholder);
@@ -64,6 +70,7 @@ public class GuiTagExportBus extends UpgradeableScreen<ContainerTagExportBus> {
 
     @Override
     public boolean mouseClicked(double xCoord, double yCoord, int btn) {
+        if (filterInputs == null) return super.mouseClicked(xCoord, yCoord, btn);
         if (btn == 1 && this.filterInputs.isMouseOver(xCoord, yCoord)) {
             this.filterInputs.setValue("");
         }
