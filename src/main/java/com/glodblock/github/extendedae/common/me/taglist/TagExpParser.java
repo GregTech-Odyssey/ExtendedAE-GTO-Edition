@@ -554,7 +554,7 @@ public final class TagExpParser {
         }
 
         static ExactTagExpr of(String literal) {
-            ResourceLocation rl = literal.indexOf(':') >= 0 ? ResourceLocation.tryParse(literal) : null;
+            ResourceLocation rl = literal.indexOf(':') > 0 ? ResourceLocation.tryParse(literal) : null;
             return new ExactTagExpr(literal, rl);
         }
 

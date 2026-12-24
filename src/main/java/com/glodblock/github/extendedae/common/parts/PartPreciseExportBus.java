@@ -27,6 +27,7 @@ import appeng.api.storage.StorageHelper;
 import appeng.core.AppEngBase;
 import appeng.core.definitions.AEItems;
 import appeng.helpers.externalstorage.GenericStackInv;
+import appeng.hooks.ticking.TickHandler;
 import appeng.parts.PartModel;
 import appeng.parts.automation.ExportBusPart;
 import appeng.parts.automation.StackWorldBehaviors;
@@ -179,6 +180,19 @@ public class PartPreciseExportBus extends ExportBusPart {
             getHost().markForSave();
         }
         return pushed;
+    }
+
+    @Override
+    public void jobStateChange(ICraftingLink link) {
+        super.jobStateChange(link);
+        if (pending != null) {
+            // 合成完成回调可能仍在网络插入过程中，等本次插入结束后再退回，避免依赖下一次红石脉冲。
+            TickHandler.INSTANCE.addCallable(null, () -> {
+                if (pending != null && getMainNode().isActive()) {
+                    flushOrphanedPending(getMainNode().getGrid().getStorageService());
+                }
+            });
+        }
     }
 
     private void flushOrphanedPending(IStorageService storageService) {

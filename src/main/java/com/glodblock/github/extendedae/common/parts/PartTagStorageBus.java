@@ -105,6 +105,7 @@ public class PartTagStorageBus extends PartSpecialStorageBus {
         this.oreExpBlack = black;
         if (changed) {
             this.filter = null;
+            this.getHost().markForSave();
             this.forceUpdate();
         }
     }
