@@ -98,6 +98,8 @@ public class ContainerExCraftingTerminal extends MEStorageMenu implements IMenuC
     public int anvilCost;
     @GuiSync(4)
     public StonecutterRecipeList stonecutterRecipes = new StonecutterRecipeList();
+    @GuiSync(5)
+    public boolean lacksAnvilXP;
 
     public ContainerExCraftingTerminal(int id, Inventory playerInventory, ExtendedCraftingTerminal host) {
         this(TYPE, id, playerInventory, host, true);
@@ -186,6 +188,17 @@ public class ContainerExCraftingTerminal extends MEStorageMenu implements IMenuC
 
     public boolean isAnvilRecipeValid() {
         return this.anvilOutputSlot.hasItem();
+    }
+
+    @Override
+    public void broadcastChanges() {
+        if (this.isServerSide()) {
+            // 客户端没有 ME 网络节点，只有服务端能核对液态经验。
+            var player = this.getPlayer();
+            boolean needsXP = this.currentMode == CraftingMode.ANVIL && this.anvilCost > 0 && this.isAnvilRecipeValid();
+            this.lacksAnvilXP = needsXP && !player.getAbilities().instabuild && player.experienceLevel < this.anvilCost && player.experienceLevel < this.consumeLiquidXp(this.anvilCost, true);
+        }
+        super.broadcastChanges();
     }
 
     public boolean isInputEmpty() {
@@ -665,7 +678,12 @@ public class ContainerExCraftingTerminal extends MEStorageMenu implements IMenuC
     public static void initXPFluid() {
         XP_FLUIDS = new ArrayList<>();
         BuiltInRegistries.FLUID.getTagOrEmpty(EPPTags.XP_LIQUID).forEach(h -> XP_FLUIDS.add(h.get()));
-        BuiltInRegistries.FLUID.getTagOrEmpty(EPPTags.EXPERIENCE).forEach(h -> XP_FLUIDS.add(h.get()));
+        for (var holder : BuiltInRegistries.FLUID.getTagOrEmpty(EPPTags.EXPERIENCE)) {
+            // 模拟提取不改变库存，两个标签共有的流体只能计算一次。
+            if (!holder.is(EPPTags.XP_LIQUID)) {
+                XP_FLUIDS.add(holder.get());
+            }
+        }
     }
 
     @Override
