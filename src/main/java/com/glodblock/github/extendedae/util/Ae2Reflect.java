@@ -33,6 +33,7 @@ import com.glodblock.github.glodium.reflect.ReflectKit;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.Future;
 
 public class Ae2Reflect {
 
@@ -52,6 +53,7 @@ public class Ae2Reflect {
     private static final Method mAECraftingPattern_getCompressedIndexFromSparse;
     private static final Method mIOBusPart_updateState;
     private static final Field fExportBusPart_craftingTracker;
+    private static final Field fMultiCraftingTracker_jobs;
     private static final Method mMultiCraftingTracker_getSlot;
     private static final Method mExportBusPart_createTransferContext;
     private static final Method mIOPortBlockEntity_transferContents;
@@ -77,6 +79,7 @@ public class Ae2Reflect {
             mAECraftingPattern_getCompressedIndexFromSparse = ReflectKit.reflectMethod(AECraftingPattern.class, "getCompressedIndexFromSparse", int.class);
             mIOBusPart_updateState = ReflectKit.reflectMethod(IOBusPart.class, "updateState");
             fExportBusPart_craftingTracker = ReflectKit.reflectField(ExportBusPart.class, "craftingTracker");
+            fMultiCraftingTracker_jobs = ReflectKit.reflectField(MultiCraftingTracker.class, "jobs");
             mMultiCraftingTracker_getSlot = ReflectKit.reflectMethod(MultiCraftingTracker.class, "getSlot", ICraftingLink.class);
             mExportBusPart_createTransferContext = ReflectKit.reflectMethod(ExportBusPart.class, "createTransferContext", IStorageService.class, IEnergyService.class);
             mIOPortBlockEntity_transferContents = ReflectKit.reflectMethod(IOPortBlockEntity.class, "transferContents", IGrid.class, StorageCell.class, long.class);
@@ -144,6 +147,15 @@ public class Ae2Reflect {
     public static int getCraftingSlot(ExportBusPart owner, ICraftingLink link) {
         MultiCraftingTracker tracker = ReflectKit.readField(owner, fExportBusPart_craftingTracker);
         return ReflectKit.executeMethod2(tracker, mMultiCraftingTracker_getSlot, link);
+    }
+
+    public static void discardCraftingCalculation(ExportBusPart owner, int slot) {
+        MultiCraftingTracker tracker = ReflectKit.readField(owner, fExportBusPart_craftingTracker);
+        Future<?>[] jobs = ReflectKit.readField(tracker, fMultiCraftingTracker_jobs);
+        if (jobs != null && jobs[slot] != null) {
+            jobs[slot].cancel(true);
+            jobs[slot] = null;
+        }
     }
 
     public static CraftingRecipe getCraftRecipe(AECraftingPattern owner) {

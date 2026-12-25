@@ -16,6 +16,7 @@ import java.util.function.Predicate;
 
 public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
 
+    private static volatile int tagVersion;
     private static final TagPriorityList EMPTY = new TagPriorityList("", "");
     private static final WeakValueHashCache<Expressions, TagPriorityList> CACHE = new WeakValueHashCache<>();
     private static final Function<Expressions, TagPriorityList> FACTORY = expressions -> new TagPriorityList(expressions.whiteList(), expressions.blackList());
@@ -31,6 +32,7 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
 
     private final boolean empty;
     private final Int2BooleanOpenHashMap matchingIds = new Int2BooleanOpenHashMap();
+    private int matchingVersion = tagVersion;
     private AEKey input;
 
     /**
@@ -89,9 +91,19 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
 
     private record Expressions(String whiteList, String blackList) {}
 
+    /** Invalidate cached matches on live buses after tag bindings change. */
+    public static void invalidateTags() {
+        tagVersion++;
+    }
+
     @Override
     public boolean isListed(AEKey input) {
         if (this.empty) return true;
+        int version = tagVersion;
+        if (matchingVersion != version) {
+            matchingIds.clear();
+            matchingVersion = version;
+        }
         this.input = input;
         var r = matchingIds.computeIfAbsent(input.getUid(), this);
         this.input = null;

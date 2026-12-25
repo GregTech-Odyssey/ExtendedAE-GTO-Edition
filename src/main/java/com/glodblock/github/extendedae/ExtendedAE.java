@@ -5,6 +5,7 @@ import com.glodblock.github.extendedae.client.hotkey.PatternHotKey;
 import com.glodblock.github.extendedae.common.EAERegistryHandler;
 import com.glodblock.github.extendedae.common.EPPItemAndBlock;
 import com.glodblock.github.extendedae.common.hooks.CutterHook;
+import com.glodblock.github.extendedae.common.me.taglist.TagPriorityList;
 import com.glodblock.github.extendedae.config.EPPConfig;
 import com.glodblock.github.extendedae.container.ContainerExCraftingTerminal;
 import com.glodblock.github.extendedae.network.EPPNetworkHandler;
@@ -58,6 +59,7 @@ public class ExtendedAE {
     }
 
     public void commonSetup(FMLCommonSetupEvent event) {
+        if (LoadList.GT) event.enqueueWork(() -> com.glodblock.github.extendedae.xmod.gregtech.TagBusEditor.init());
         event.enqueueWork(EAERegistryHandler.INSTANCE::onInit);
         event.enqueueWork(EPPNetworkHandler.INSTANCE::init);
     }
@@ -68,6 +70,7 @@ public class ExtendedAE {
     }
 
     public void onTagUpdate(TagsUpdatedEvent event) {
+        TagPriorityList.invalidateTags();
         ContainerExCraftingTerminal.initXPFluid();
     }
 

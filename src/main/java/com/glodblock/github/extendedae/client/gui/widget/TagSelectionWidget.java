@@ -14,6 +14,7 @@ import appeng.api.stacks.AEKey;
 import appeng.client.Point;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.Tooltip;
+import appeng.client.gui.widgets.AE2Button;
 import appeng.menu.slot.FakeSlot;
 
 import com.gto.ae.client.gui.widgets.AEListBox;
@@ -22,6 +23,18 @@ import com.gto.ae.client.gui.widgets.AESlotWidget;
 public final class TagSelectionWidget {
 
     private TagSelectionWidget() {}
+
+    public static void summaries(AEBaseScreen<?> screen, String white, String black, java.util.function.Consumer<Boolean> edit) {
+        screen.getWidgets().add("filter_input", summary(white, () -> edit.accept(true)));
+        screen.getWidgets().add("filter_input_2", summary(black, () -> edit.accept(false)));
+    }
+
+    private static AE2Button summary(String value, Runnable edit) {
+        var label = value.isBlank() ? Component.translatable("gui.expatternprovider.tag_editor.unset") : Component.literal(value.replace('\n', ' '));
+        var button = new AE2Button(label, b -> edit.run());
+        button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("gui.expatternprovider.tag_editor.edit").append("\n").append(label)));
+        return button;
+    }
 
     public static void install(AEBaseScreen<?> screen, TagSelectionSlots slots, MultilineTextFieldWidget whitelist,
                                MultilineTextFieldWidget blacklist, int whitelistY) {

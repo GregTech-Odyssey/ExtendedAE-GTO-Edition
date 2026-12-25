@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -102,34 +101,81 @@ public final class TagExpParser {
      */
     @SuppressWarnings("deprecation") // Holder::tags is deprecated but necessary here.
     public static boolean evaluate(Predicate<Set<String>> predicate, Object key) {
-        Holder<?> holder = null;
-        Holder<?> assocateHolder = null;
+        if (!(predicate instanceof TagExpr expr)) {
+            var names = namesOf(key);
+            return !names.isEmpty() && predicate.test(names);
+        }
+        Holder<?> holder;
+        Holder<?> associateHolder = null;
         if (key instanceof Item item) {
             holder = item.builtInRegistryHolder();
             if (item instanceof BlockItem block) {
-                assocateHolder = block.getBlock().builtInRegistryHolder();
+                associateHolder = block.getBlock().builtInRegistryHolder();
+            }
+        } else if (key instanceof Fluid fluid) {
+            holder = fluid.builtInRegistryHolder();
+        } else {
+            return false;
+        }
+        var optKey = holder.unwrapKey();
+        return expr.testKey(holder, associateHolder, optKey.isPresent() ? optKey.get().location() : null);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static Set<String> namesOf(Object key) {
+        Holder<?> holder = null;
+        Holder<?> associateHolder = null;
+        if (key instanceof Item item) {
+            holder = item.builtInRegistryHolder();
+            if (item instanceof BlockItem block) {
+                associateHolder = block.getBlock().builtInRegistryHolder();
             }
         } else if (key instanceof Fluid fluid) {
             holder = fluid.builtInRegistryHolder();
         }
 
         if (holder != null) {
-            var optKey = holder.unwrapKey();
-            ResourceLocation id = optKey.isPresent() ? optKey.get().location() : null;
-            if (predicate instanceof TagExpr expr) {
-                return expr.testKey(holder, assocateHolder, id);
-            }
-            // Convert TagKey objects to their string representation for external predicates.
-            Set<String> tagStrings = Stream.concat(holder.tags(), assocateHolder == null ? Stream.empty() : assocateHolder.tags())
+            // Convert TagKey objects to their string representation for matching.
+            Set<String> tagStrings = Stream.concat(holder.tags(), associateHolder == null ? Stream.empty() : associateHolder.tags())
                     .map(tagKey -> tagKey.location().toString())
                     .collect(Collectors.toSet());
-            if (id != null) {
-                tagStrings.add(id.toString());
-            }
-            return predicate.test(tagStrings);
+            holder.unwrapKey().ifPresent(resourceKey -> tagStrings.add(resourceKey.location().toString()));
+            return tagStrings;
         }
 
-        return false; // Cannot evaluate if not an Item or Fluid with tags.
+        return Set.of();
+    }
+
+    public static int errorPosition(String text) {
+        boolean operand = true;
+        int depth = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c)) continue;
+            if (operand) {
+                if (c == '!') continue;
+                if (c == '(') {
+                    depth++;
+                    continue;
+                }
+                if (!isName(c)) return i + 1;
+                while (i + 1 < text.length() && isName(text.charAt(i + 1))) i++;
+                operand = false;
+            } else if (c == ')') {
+                if (--depth < 0) return i + 1;
+            } else if (c == '&' || c == '|' || c == '^') {
+                if (c != '^' && i + 1 < text.length() && text.charAt(i + 1) == c) i++;
+                operand = true;
+            } else {
+                return i + 1;
+            }
+        }
+        return depth != 0 || operand && !text.isBlank() ? text.length() + 1 : 0;
+    }
+
+    private static boolean isName(char c) {
+        return c == '*' || c == ':' || c == '/' || c == '.' || c == '_' || c == '-' ||
+                c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
     }
 
     // --- Internal Implementation ---
@@ -424,10 +470,6 @@ public final class TagExpParser {
     }
 
     private static TagExpr compileTagExpr(@NotNull String pattern) {
-        // 含反斜杠时沿用原正则语义（如 example:test\d），其余走零分配字面量/通配符匹配。
-        if (pattern.indexOf('\\') >= 0) {
-            return new RegexTagExpr(Pattern.compile(toRegex(pattern)));
-        }
         int firstStar = pattern.indexOf('*');
         if (firstStar < 0) {
             return ExactTagExpr.of(pattern);
@@ -445,19 +487,6 @@ public final class TagExpParser {
             }
         }
         return WildcardTagExpr.of(pattern, firstStar);
-    }
-
-    private static String toRegex(@NotNull String pattern) {
-        var sb = new StringBuilder(pattern.length() + 8);
-        for (int i = 0; i < pattern.length(); i++) {
-            char c = pattern.charAt(i);
-            switch (c) {
-                case '.', '(', ')', '[', ']', '{', '}', '?', '+', '^', '$', '|' -> sb.append('\\').append(c);
-                case '*' -> sb.append(".*");
-                default -> sb.append(c);
-            }
-        }
-        return sb.toString();
     }
 
     private static final class NotExpr implements TagExpr {
@@ -647,8 +676,35 @@ public final class TagExpParser {
             return true;
         }
 
+        // 按 namespace:path 的逻辑位置匹配，避免为每个候选标签拼接字符串。
+        private static boolean matchesAt(String namespace, String path, int offset, String part) {
+            int split = namespace.length() - offset;
+            if (split < 0) return path.startsWith(part, -split - 1);
+            if (part.length() <= split) return namespace.startsWith(part, offset);
+            return part.charAt(split) == ':' && namespace.regionMatches(offset, part, 0, split) &&
+                    path.regionMatches(0, part, split + 1, part.length() - split - 1);
+        }
+
+        private boolean matches(ResourceLocation id) {
+            String namespace = id.getNamespace();
+            String path = id.getPath();
+            int len = namespace.length() + 1 + path.length();
+            int limit = len - suffix.length();
+            if (len < minLength || !matchesAt(namespace, path, 0, prefix) || !matchesAt(namespace, path, limit, suffix)) {
+                return false;
+            }
+            int pos = prefix.length();
+            for (String part : middle) {
+                int last = limit - part.length();
+                while (pos <= last && !matchesAt(namespace, path, pos, part)) pos++;
+                if (pos > last) return false;
+                pos += part.length();
+            }
+            return true;
+        }
+
         private boolean matchesTag(TagKey<?> tag) {
-            return matches(tag.location().toString());
+            return matches(tag.location());
         }
 
         @Override
@@ -663,41 +719,7 @@ public final class TagExpParser {
 
         @Override
         public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
-            if (id != null && matches(id.toString())) {
-                return true;
-            }
-            if (holder.tags().anyMatch(this::matchesTag)) {
-                return true;
-            }
-            return associateHolder != null && associateHolder.tags().anyMatch(this::matchesTag);
-        }
-    }
-
-    private static final class RegexTagExpr implements TagExpr {
-
-        private final Pattern pattern;
-
-        private RegexTagExpr(Pattern pattern) {
-            this.pattern = pattern;
-        }
-
-        private boolean matchesTag(TagKey<?> tag) {
-            return pattern.matcher(tag.location().toString()).matches();
-        }
-
-        @Override
-        public boolean test(Set<String> tags) {
-            for (String tag : tags) {
-                if (pattern.matcher(tag).matches()) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @Override
-        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id) {
-            if (id != null && pattern.matcher(id.toString()).matches()) {
+            if (id != null && matches(id)) {
                 return true;
             }
             if (holder.tags().anyMatch(this::matchesTag)) {

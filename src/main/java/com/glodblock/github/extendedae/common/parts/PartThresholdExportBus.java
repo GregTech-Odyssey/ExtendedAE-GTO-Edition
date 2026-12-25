@@ -122,7 +122,7 @@ public class PartThresholdExportBus extends ExportBusPart {
             }
             amount = getExportStrategy().transfer(context, what, amount);
             if (amount > 0) {
-                context.reduceOperationsRemaining(Math.max(1, amount / transferFactor));
+                context.reduceOperationsRemaining(Math.ceilDiv(amount, transferFactor));
             }
         }
 
