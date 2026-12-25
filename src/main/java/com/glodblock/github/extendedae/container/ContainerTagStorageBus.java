@@ -1,6 +1,8 @@
 package com.glodblock.github.extendedae.container;
 
 import com.glodblock.github.extendedae.common.parts.PartTagStorageBus;
+import com.glodblock.github.extendedae.xmod.LoadList;
+import com.glodblock.github.extendedae.xmod.gregtech.TagBusEditor;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -60,9 +62,10 @@ public class ContainerTagStorageBus extends UpgradeableMenu<PartTagStorageBus> i
 
     public ContainerTagStorageBus(int id, Inventory ip, PartTagStorageBus te) {
         super(TYPE, id, ip, te);
-        this.tagSelection = new TagSelectionSlots(this::addSlot);
+        this.tagSelection = LoadList.GT ? null : new TagSelectionSlots(this::addSlot);
         registerClientAction(ACTION_PARTITION, this::partition);
-        this.actions.put("set", o -> this.setExp(o.get(0), o.get(1)));
+        if (LoadList.GT) registerClientAction("edit_filter", Boolean.class, this::edit);
+        else this.actions.put("set", o -> this.setExp(o.get(0), o.get(1)));
         this.connectedTo = te.getConnectedToDescription();
         this.exp = te.getTagFilter(true);
         this.exp2 = te.getTagFilter(false);
@@ -99,7 +102,13 @@ public class ContainerTagStorageBus extends UpgradeableMenu<PartTagStorageBus> i
         this.broadcastChanges();
     }
 
+    public void edit(boolean white) {
+        if (isClientSide()) sendClientAction("edit_filter", white);
+        else if (LoadList.GT) TagBusEditor.open(this, white);
+    }
+
     public void setExp(String exp, boolean isWhite) {
+        if (exp.length() > 1024) return;
         if (isWhite) {
             this.exp = exp;
         } else {
@@ -109,8 +118,7 @@ public class ContainerTagStorageBus extends UpgradeableMenu<PartTagStorageBus> i
 
     @Override
     public void removed(@NotNull Player player) {
-        this.getHost().setTagFilter(this.exp, true);
-        this.getHost().setTagFilter(this.exp2, false);
+        if (!LoadList.GT && !isClientSide()) getHost().setTagFilters(exp, exp2);
         super.removed(player);
     }
 

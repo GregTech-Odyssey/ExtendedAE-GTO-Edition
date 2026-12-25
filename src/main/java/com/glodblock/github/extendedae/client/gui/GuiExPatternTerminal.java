@@ -701,15 +701,13 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
      */
     @Nullable
     private PatternSearchData getOrComputePatternSearchData(ItemStack itemStack) {
+        if (!(itemStack.getItem() instanceof EncodedPatternItem pattern)) {
+            return null;
+        }
+
         var cacheKey = AEItemKey.of(itemStack);
         if (this.patternSearchCache.containsKey(cacheKey)) {
             return this.patternSearchCache.get(cacheKey);
-        }
-
-        // Decode pattern and cache the tokenized names
-        if (!(itemStack.getItem() instanceof EncodedPatternItem pattern)) {
-            this.patternSearchCache.put(cacheKey, null);
-            return null;
         }
 
         IPatternDetails result = pattern.decode(itemStack, this.menu.getPlayer().level(), false);
