@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.util.IConfigManager;
 import appeng.blockentity.misc.InscriberRecipes;
 import appeng.client.gui.Icon;
@@ -91,19 +92,19 @@ public class ContainerExInscriber extends UpgradeableMenu<TileExInscriber> imple
         for (int x = 0; x < TileExInscriber.MAX_THREAD; x++) {
             var inv = host.getIndexInventory(x);
 
-            var top = new AppEngSlot(inv, 0);
+            var top = new InputSlot(inv, 0);
             top.setIcon(Icon.BACKGROUND_PLATE);
             top.setEmptyTooltip(
                     () -> separateSides == YesNo.YES ? Tooltips.inputSlot(Side.TOP) : Tooltips.inputSlot(Side.ANY));
             this.tops[x] = this.addSlot(top, TOP[x]);
 
-            var bottom = new AppEngSlot(inv, 1);
+            var bottom = new InputSlot(inv, 1);
             bottom.setIcon(Icon.BACKGROUND_PLATE);
             bottom.setEmptyTooltip(
                     () -> separateSides == YesNo.YES ? Tooltips.inputSlot(Side.BOTTOM) : Tooltips.inputSlot(Side.ANY));
             this.bottoms[x] = this.addSlot(bottom, BOTTOM[x]);
 
-            var middle = new AppEngSlot(inv, 2);
+            var middle = new InputSlot(inv, 2);
             middle.setIcon(Icon.BACKGROUND_INGOT);
             middle.setEmptyTooltip(
                     () -> separateSides == YesNo.YES ? Tooltips.inputSlot(Side.LEFT, Side.RIGHT, Side.BACK, Side.FRONT) : Tooltips.inputSlot(Side.ANY));
@@ -113,6 +114,21 @@ public class ContainerExInscriber extends UpgradeableMenu<TileExInscriber> imple
             output.setEmptyTooltip(
                     () -> separateSides == YesNo.YES ? Tooltips.outputSlot(Side.LEFT, Side.RIGHT, Side.BACK, Side.FRONT) : Tooltips.outputSlot(Side.ANY));
             this.outputs[x] = this.addSlot(output, OUTPUT[x]);
+        }
+    }
+
+    private static final class InputSlot extends AppEngSlot {
+
+        private InputSlot(InternalInventory inventory, int slot) {
+            super(inventory, slot);
+        }
+
+        @Override
+        public @NotNull ItemStack safeInsert(@NotNull ItemStack input, int amount) {
+            if (getItem().getCount() >= getMaxStackSize(input)) {
+                return input;
+            }
+            return super.safeInsert(input, amount);
         }
     }
 
