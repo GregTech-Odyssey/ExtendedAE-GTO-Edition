@@ -176,9 +176,7 @@ public class TileAssemblerMatrixCrafter extends TileAssemblerMatrixFunction impl
     public TickingRequest getTickingRequest(IGridNode node) {
         var isAwake = false;
         for (var t : this.threads) {
-            t.recalculatePlan();
-            t.updateSleepiness();
-            isAwake |= t.isAwake();
+            isAwake |= t.prepareForTicking();
         }
         if (this.outputBuffer.size != 0) {
             isAwake = true;
