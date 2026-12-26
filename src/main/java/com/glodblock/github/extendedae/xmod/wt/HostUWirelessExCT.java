@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
+import appeng.api.implementations.blockentities.IViewCellStorage;
 import appeng.api.inventories.InternalInventory;
 import appeng.menu.ISubMenu;
 import appeng.util.inv.AppEngInternalInventory;
@@ -18,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BiConsumer;
 
-public class HostUWirelessExCT extends WTMenuHost implements ExtendedCraftingTerminal {
+public class HostUWirelessExCT extends WTMenuHost implements ExtendedCraftingTerminal, IViewCellStorage {
 
     private CraftingMode currentMode;
     @Nullable
