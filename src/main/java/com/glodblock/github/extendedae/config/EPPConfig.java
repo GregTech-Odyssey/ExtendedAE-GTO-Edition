@@ -1,11 +1,8 @@
 package com.glodblock.github.extendedae.config;
 
-import com.glodblock.github.extendedae.util.FCUtil;
-
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import appeng.api.stacks.AEKeyType;
 
@@ -79,10 +76,6 @@ public class EPPConfig {
             .defineInRange("device.max_queue_size", 10, 10, 100);
 
     public static final ForgeConfigSpec SPEC = BUILDER.build();
-
-    private static boolean checkRL(Object o) {
-        return o instanceof String s && (FCUtil.checkInvalidRL(s, ForgeRegistries.ITEMS) || FCUtil.checkInvalidRL(s, ForgeRegistries.FLUIDS));
-    }
 
     public static int busSpeed;
     public static double infCellCost;
