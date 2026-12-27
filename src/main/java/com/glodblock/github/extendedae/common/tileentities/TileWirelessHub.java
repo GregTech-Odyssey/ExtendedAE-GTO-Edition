@@ -2,6 +2,7 @@ package com.glodblock.github.extendedae.common.tileentities;
 
 import com.glodblock.github.extendedae.common.EPPItemAndBlock;
 import com.glodblock.github.extendedae.common.me.wireless.WirelessConnect;
+import com.glodblock.github.extendedae.common.me.wireless.WirelessNetwork;
 import com.glodblock.github.extendedae.common.me.wireless.WirelessNode;
 import com.glodblock.github.extendedae.config.EPPConfig;
 import com.glodblock.github.extendedae.util.CacheHolder;
@@ -178,7 +179,6 @@ public class TileWirelessHub extends AENetworkBlockEntity implements ServerTicki
         this.upgrades.readFromNBT(data, "upgrades");
         for (int i = 0; i < MAX_PORT; i++) {
             this.freq[i] = data.getLong("freq" + i);
-            WirelessConnect.G.markUsed(this.freq[i]);
         }
         if (data.contains("color")) {
             this.color = AEColor.valueOf(data.getString("color"));
@@ -194,7 +194,6 @@ public class TileWirelessHub extends AENetworkBlockEntity implements ServerTicki
         this.upgrades.writeToNBT(data, "upgrades");
         for (int i = 0; i < MAX_PORT; i++) {
             data.putLong("freq" + i, freq[i]);
-            WirelessConnect.G.markUsed(this.freq[i]);
         }
         data.putString("color", this.color.name());
     }
@@ -206,7 +205,7 @@ public class TileWirelessHub extends AENetworkBlockEntity implements ServerTicki
     }
 
     public long getNewFreq() {
-        return WirelessConnect.G.genFreq();
+        return WirelessNetwork.newFrequency(this.level);
     }
 
     public void disconnectAll() {

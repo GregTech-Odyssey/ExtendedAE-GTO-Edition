@@ -2,6 +2,7 @@ package com.glodblock.github.extendedae.common;
 
 import com.glodblock.github.extendedae.ExtendedAE;
 import com.glodblock.github.extendedae.common.inventory.InfinityCellInventory;
+import com.glodblock.github.extendedae.common.me.wireless.WirelessNetwork;
 import com.glodblock.github.extendedae.common.parts.PartActiveFormationPlane;
 import com.glodblock.github.extendedae.common.parts.PartExCraftingTerminal;
 import com.glodblock.github.extendedae.common.parts.PartExExportBus;
@@ -189,6 +190,7 @@ public class EAERegistryHandler extends RegistryHandler {
         this.registerAEUpgrade();
         this.registerStorageHandler();
         this.registerRandomAPI();
+        WirelessNetwork.init();
         if (ModList.get().isLoaded("ae2wtlib")) {
             WTCommonLoad.init();
         }
