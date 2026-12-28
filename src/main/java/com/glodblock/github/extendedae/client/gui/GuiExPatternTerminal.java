@@ -55,6 +55,7 @@ import com.gto.fastcollection.fastutil.OpenCacheHashSet;
 import com.google.common.collect.HashMultimap;
 import it.unimi.dsi.fastutil.Hash;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenCustomHashSet;
@@ -528,7 +529,14 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
         }
 
         var inventory = record.getInventory();
-        for (var entry : slots.int2ObjectEntrySet()) {
+        for (var it = Int2ObjectMaps.fastIterator(slots); it.hasNext();) {
+            var entry = it.next();
+            if (!this.patternSearchCache.isEmpty()) {
+                var previous = inventory.getStackInSlot(entry.getIntKey());
+                if (previous.getItem() instanceof EncodedPatternItem) {
+                    this.patternSearchCache.remove(AEItemKey.of(previous));
+                }
+            }
             inventory.setItemDirect(entry.getIntKey(), entry.getValue());
         }
         this.cachedSearches.clear();
@@ -759,17 +767,11 @@ public class GuiExPatternTerminal<T extends ContainerExPatternTerminal> extends 
         return cache;
     }
 
-    private void reinitialize() {
-        this.children().removeAll(this.renderables);
-        this.renderables.clear();
-        this.init();
-    }
-
     private void toggleTerminalStyle(SettingToggleButton<TerminalStyle> btn, boolean backwards) {
         TerminalStyle next = btn.getNextValue(backwards);
         AEConfig.instance().setTerminalStyle(next);
         btn.set(next);
-        this.reinitialize();
+        this.rebuildWidgets();
     }
 
     /**
