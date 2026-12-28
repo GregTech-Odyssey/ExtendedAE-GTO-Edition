@@ -70,6 +70,7 @@ public class ExtendedAE {
     }
 
     public void onTagUpdate(TagsUpdatedEvent event) {
+        if (!event.shouldUpdateStaticData()) return;
         TagPriorityList.invalidateTags();
         ContainerExCraftingTerminal.initXPFluid();
     }

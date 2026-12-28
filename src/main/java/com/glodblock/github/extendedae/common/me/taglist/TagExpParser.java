@@ -118,7 +118,10 @@ public final class TagExpParser {
             return false;
         }
         var optKey = holder.unwrapKey();
-        return expr.testKey(holder, associateHolder, optKey.isPresent() ? optKey.get().location() : null);
+        var id = optKey.isPresent() ? optKey.get().location() : null;
+        // 没有注册名也没有标签时，取反表达式同样不能命中。
+        if (id == null && !MATCH_ALL.testKey(holder, associateHolder, null)) return false;
+        return expr.testKey(holder, associateHolder, id);
     }
 
     @SuppressWarnings("deprecation")
