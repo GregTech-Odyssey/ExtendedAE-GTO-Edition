@@ -19,7 +19,6 @@ public class WirelessConnect implements IActionHost {
     private WirelessNetwork network;
     private ConnectionWrapper connection;
     private long thisSide;
-    private boolean shutdown = true;
     private double dis;
 
     public WirelessConnect(WirelessNode connector) {
@@ -49,31 +48,32 @@ public class WirelessConnect implements IActionHost {
             return;
         }
 
-        this.dis = Math.sqrt(this.host.getBlockPos().distSqr(other.host.getBlockPos()));
-        if (this.dis > EPPConfig.wirelessMaxRange) {
+        double distance = Math.sqrt(this.host.getBlockPos().distSqr(other.host.getBlockPos()));
+        if (distance > EPPConfig.wirelessMaxRange) {
             this.disconnect();
             return;
         }
 
-        this.shutdown = false;
         var localNode = this.host.getGridNode();
         var remoteNode = other.host.getGridNode();
-        if (this.connection != null && this.connection.getConnection() != null) {
+        if (this.isConnected()) {
             var link = this.connection.getConnection();
             if ((link.a() == localNode && link.b() == remoteNode) || (link.a() == remoteNode && link.b() == localNode)) {
                 return;
             }
         }
 
-        this.releaseConnection();
-        other.releaseConnection();
-        if (localNode != null && remoteNode != null) {
-            try {
-                this.connection = other.connection = new ConnectionWrapper(GridHelper.createConnection(localNode, remoteNode));
-            } catch (IllegalStateException e) {
-                ExtendedAE.LOGGER.debug(e.getMessage());
-            }
+        this.disconnect();
+        other.disconnect();
+        if (localNode == null || remoteNode == null) return;
+        try {
+            this.connection = other.connection = new ConnectionWrapper(GridHelper.createConnection(localNode, remoteNode));
+        } catch (IllegalStateException e) {
+            ExtendedAE.LOGGER.debug(e.getMessage());
+            return;
         }
+        this.dis = other.dis = distance;
+        other.host.onConnectionChanged();
     }
 
     @SuppressWarnings("deprecation")
@@ -100,7 +100,7 @@ public class WirelessConnect implements IActionHost {
     }
 
     public boolean isConnected() {
-        return !this.shutdown;
+        return this.connection != null && this.connection.getConnection() != null;
     }
 
     @Nullable
@@ -109,19 +109,14 @@ public class WirelessConnect implements IActionHost {
         return other == null ? null : other.host.getBlockPos();
     }
 
-    private void releaseConnection() {
-        if (this.connection != null && this.connection.getConnection() != null) {
+    private void disconnect() {
+        this.dis = 0;
+        if (this.isConnected()) {
             var link = this.connection.getConnection();
             this.connection.setConnection(null);
             link.destroy();
         }
         this.connection = null;
-    }
-
-    private void disconnect() {
-        this.shutdown = true;
-        this.dis = 0;
-        this.releaseConnection();
     }
 
     private void unregister() {
