@@ -1,5 +1,6 @@
 package com.glodblock.github.extendedae.common.me;
 
+import com.glodblock.github.extendedae.ExtendedAE;
 import com.glodblock.github.extendedae.common.tileentities.matrix.TileAssemblerMatrixCrafter;
 import com.glodblock.github.extendedae.util.SingleThreadLRU;
 import com.glodblock.github.extendedae.util.helper.CraftingRecipePattern;
@@ -8,6 +9,9 @@ import com.glodblock.github.extendedae.util.helper.IntruderInventory;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.security.IActionSource;
@@ -28,6 +32,7 @@ import java.util.List;
 import java.util.function.ObjLongConsumer;
 import java.util.function.Supplier;
 
+@Mod.EventBusSubscriber(modid = ExtendedAE.MODID)
 public class CraftingMatrixThread extends CraftingThread {
 
     private static final SingleThreadLRU<AEItemKey, SearchResult> LRU = new SingleThreadLRU<>(new AEKeyObjectMap<>(100), 100);
@@ -36,6 +41,11 @@ public class CraftingMatrixThread extends CraftingThread {
     public CraftingMatrixThread(@NotNull AEBaseBlockEntity host, @NotNull Supplier<IActionSource> sourceGetter, SignalAccepter accepter) {
         super(host, accepter);
         this.pusher = ((TileAssemblerMatrixCrafter) host)::addToBuffer;
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        LRU.clear();
     }
 
     @Override
