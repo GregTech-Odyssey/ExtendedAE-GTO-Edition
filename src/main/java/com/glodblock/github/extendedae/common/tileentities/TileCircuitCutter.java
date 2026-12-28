@@ -60,7 +60,6 @@ import com.glodblock.github.glodium.util.GlodUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -344,34 +343,31 @@ public class TileCircuitCutter extends AENetworkPowerBlockEntity implements IGri
 
         @Override
         public boolean testRecipe(CircuitCutterRecipe recipe) {
-            var output = recipe.output.copy();
-            if (!this.host.output.insertItem(0, output, true).isEmpty()) {
-                return false;
+            if (!this.host.output.insertItem(0, recipe.output, true).isEmpty()) return false;
+            var inputReq = recipe.getInput();
+            if (!inputReq.isEmpty()) {
+                int needed = inputReq.getAmount();
+                var pred = inputReq.getIngredient();
+                for (int x = 0; x < this.host.input.size() && needed > 0; x++) {
+                    var stack = this.host.input.getStackInSlot(x);
+                    if (!stack.isEmpty() && pred.test(stack)) {
+                        needed -= stack.getCount();
+                    }
+                }
+                if (needed > 0) {
+                    return false;
+                }
             }
-            var sample = recipe.getSample();
-            var copyInv = this.copyHostInv();
-
-            for (var tester : sample) {
-                for (var stack : copyInv) {
-                    if (tester.checkType(stack)) {
-                        tester.consume(stack);
-                    }
-                    if (tester.isEmpty()) {
-                        break;
-                    }
-                }
-                if (!tester.isEmpty()) {
+            var fluidReq = recipe.getFluid();
+            if (!fluidReq.isEmpty()) {
+                var tankStack = this.host.tank.getStack(0);
+                if (tankStack == null || !(tankStack.what() instanceof AEFluidKey fluidKey) || tankStack.amount() < fluidReq.getAmount()) {
                     return false;
                 }
-                copyInv = copyInv.stream().filter(o -> {
-                    if (o instanceof ItemStack s) {
-                        return !s.isEmpty();
-                    }
-                    if (o instanceof FluidStack f) {
-                        return !f.isEmpty();
-                    }
+                if (!fluidReq.getIngredient()
+                        .test(fluidKey.toStack((int) Math.min(tankStack.amount(), Integer.MAX_VALUE)))) {
                     return false;
-                }).toList();
+                }
             }
             return true;
         }
@@ -406,20 +402,6 @@ public class TileCircuitCutter extends AENetworkPowerBlockEntity implements IGri
                     this.host.tank.setStack(0, new GenericStack(AEFluidKey.of(fluidStack), fluidStack.getAmount()));
                 }
             }
-        }
-
-        public List<Object> copyHostInv() {
-            List<Object> inv = new ArrayList<>();
-            for (var item : this.host.input) {
-                if (!item.isEmpty()) {
-                    inv.add(item.copy());
-                }
-            }
-            var fluid = this.host.tank.getStack(0);
-            if (fluid != null && fluid.what() instanceof AEFluidKey key) {
-                inv.add(key.toStack((int) fluid.amount()));
-            }
-            return inv;
         }
     }
 }

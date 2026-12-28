@@ -29,6 +29,8 @@ import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.AEItemFilters;
 import appeng.util.inv.filter.IAEItemFilter;
 
+import com.gto.fastcollection.fastutil.OpenCacheHashSet;
+
 import com.glodblock.github.glodium.util.GlodUtil;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,6 +44,7 @@ public class TileAssemblerMatrixPattern extends TileAssemblerMatrixFunction impl
     private final AppEngInternalInventory patternInventory;
     private final FilteredInternalInventory exposedInventory;
     private final List<IPatternDetails> patterns = new ArrayList<>();
+    private final OpenCacheHashSet<IPatternDetails> patternSet = new OpenCacheHashSet<>();
 
     public TileAssemblerMatrixPattern(BlockPos pos, BlockState blockState) {
         super(GlodUtil.getTileType(TileAssemblerMatrixPattern.class, TileAssemblerMatrixPattern::new, EPPItemAndBlock.ASSEMBLER_MATRIX_PATTERN), pos, blockState);
@@ -77,10 +80,12 @@ public class TileAssemblerMatrixPattern extends TileAssemblerMatrixFunction impl
 
     public void updatePatterns() {
         this.patterns.clear();
+        this.patternSet.clear();
         for (var stack : this.patternInventory) {
             var details = PatternDetailsHelper.decodePattern(stack, this.getLevel());
             if (details != null) {
                 patterns.add(details);
+                patternSet.add(details);
             }
         }
         ICraftingProvider.requestUpdate(this.getMainNode());
@@ -124,7 +129,7 @@ public class TileAssemblerMatrixPattern extends TileAssemblerMatrixFunction impl
 
     @Override
     public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
-        if (!isFormed() || !this.getMainNode().isActive() || !this.patterns.contains(patternDetails)) {
+        if (!isFormed() || !this.getMainNode().isActive() || !this.patternSet.contains(patternDetails)) {
             return false;
         }
         return this.cluster.pushCraftingJob(patternDetails, inputHolder);

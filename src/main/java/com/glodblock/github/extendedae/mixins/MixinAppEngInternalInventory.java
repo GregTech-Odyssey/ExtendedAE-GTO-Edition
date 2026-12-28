@@ -6,7 +6,6 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 
 import appeng.util.inv.AppEngInternalInventory;
-import appeng.util.inv.InternalInventoryHost;
 
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,22 +19,9 @@ public class MixinAppEngInternalInventory implements IntruderInventory {
     @Shadow(remap = false)
     private NonNullList<ItemStack> stacks;
 
-    @Shadow(remap = false)
-    private InternalInventoryHost host;
-
     @Override
-    public ItemStack[] getStacks() {
-        return this.stacks.toArray(new ItemStack[0]);
-    }
-
-    @Override
-    public void setStacks(ItemStack[] stacks) {
-        for (int x = 0; x < Math.min(this.stacks.size(), stacks.length); ++x) {
-            this.stacks.set(x, stacks[x].copy());
-        }
-        if (this.host != null) {
-            this.host.saveChanges();
-        }
+    public void setStackSilent(int slot, ItemStack stack) {
+        this.stacks.set(slot, stack);
     }
 
     @Override

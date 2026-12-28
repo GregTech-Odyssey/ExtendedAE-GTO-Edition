@@ -2,7 +2,6 @@ package com.glodblock.github.extendedae.network.packet;
 
 import com.glodblock.github.extendedae.client.gui.GuiExPatternTerminal;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -62,7 +61,8 @@ public class SExPatternInfo implements IMessage<SExPatternInfo> {
 
     @Override
     public void onMessage(Player player) {
-        if (Minecraft.getInstance().screen instanceof GuiExPatternTerminal<?> gui) {
+        var gui = GuiExPatternTerminal.currentTerminal();
+        if (gui != null) {
             gui.postTileInfo(this.id, this.pos, this.dim, this.face);
         }
     }
