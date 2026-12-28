@@ -69,9 +69,7 @@ public class PartTagExportBus extends PartSpecialExportBus implements TagBus {
     @Override
     public void importSettings(SettingsFrom mode, CompoundTag input, @Nullable Player player) {
         super.importSettings(mode, input, player);
-        this.oreExpWhite = input.getString("ore_dict_exp");
-        this.oreExpBlack = input.getString("ore_dict_exp_2");
-        filter = null;
+        setTagFilters(input.getString("ore_dict_exp"), input.getString("ore_dict_exp_2"));
     }
 
     @Override

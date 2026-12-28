@@ -91,15 +91,7 @@ public class PartTagStorageBus extends PartSpecialStorageBus implements TagBus {
     @Override
     public void importSettings(SettingsFrom mode, CompoundTag input, @Nullable Player player) {
         super.importSettings(mode, input, player);
-        String white = input.getString("ore_dict_exp");
-        String black = input.getString("ore_dict_exp_2");
-        boolean changed = !white.equals(this.oreExpWhite) || !black.equals(this.oreExpBlack);
-        this.oreExpWhite = white;
-        this.oreExpBlack = black;
-        if (changed) {
-            this.filter = null;
-            this.forceUpdate();
-        }
+        setTagFilters(input.getString("ore_dict_exp"), input.getString("ore_dict_exp_2"));
     }
 
     @Override

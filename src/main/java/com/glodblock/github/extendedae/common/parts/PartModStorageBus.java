@@ -83,11 +83,7 @@ public class PartModStorageBus extends PartSpecialStorageBus {
     @Override
     public void importSettings(SettingsFrom mode, CompoundTag input, @Nullable Player player) {
         super.importSettings(mode, input, player);
-        if (input.contains("mod_name_exp")) {
-            this.modid = input.getString("mod_name_exp");
-        } else {
-            this.modid = "";
-        }
+        setModNameFilter(input.getString("mod_name_exp"));
     }
 
     @Override

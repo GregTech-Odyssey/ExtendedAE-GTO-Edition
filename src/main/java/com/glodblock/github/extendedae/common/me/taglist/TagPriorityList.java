@@ -16,6 +16,7 @@ import java.util.function.Predicate;
 
 public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
 
+    private static volatile int tagVersion;
     private static final TagPriorityList EMPTY = new TagPriorityList("", "");
     private static final WeakValueHashCache<Expressions, TagPriorityList> CACHE = new WeakValueHashCache<>();
     private static final Function<Expressions, TagPriorityList> FACTORY = expressions -> new TagPriorityList(expressions.whiteList(), expressions.blackList());
@@ -27,9 +28,11 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
     private final Predicate<Set<String>> blackListPredicate;
 
     private final boolean isWhitelistActive;
+    private final boolean isBlacklistActive;
 
     private final boolean empty;
     private final Int2BooleanOpenHashMap matchingIds = new Int2BooleanOpenHashMap();
+    private int matchingVersion = tagVersion;
     private AEKey input;
 
     /**
@@ -47,15 +50,29 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
         this.whiteListPredicate = TagExpParser.compile(this.rawWhiteListExpression);
         this.blackListPredicate = TagExpParser.compile(this.rawBlackListExpression);
 
-        // Determine if the whitelist should be actively checked.
-        // An empty/whitespace-only expression means the whitelist doesn't restrict anything.
+        // Determine if the whitelist/blacklist should be actively checked.
+        // An empty/whitespace-only expression means the filter side doesn't restrict anything.
         this.isWhitelistActive = !this.rawWhiteListExpression.isBlank();
+        this.isBlacklistActive = !this.rawBlackListExpression.isBlank();
 
-        this.empty = this.rawWhiteListExpression.isBlank() && this.rawBlackListExpression.isBlank();
+        this.empty = !this.isWhitelistActive && !this.isBlacklistActive;
     }
 
     private String removeBlank(String raw) {
-        return raw.replaceAll("\\s+", "");
+        for (int i = 0; i < raw.length(); i++) {
+            if (Character.isWhitespace(raw.charAt(i))) {
+                var sb = new StringBuilder(raw.length());
+                sb.append(raw, 0, i);
+                for (int j = i + 1; j < raw.length(); j++) {
+                    char c = raw.charAt(j);
+                    if (!Character.isWhitespace(c)) {
+                        sb.append(c);
+                    }
+                }
+                return sb.toString();
+            }
+        }
+        return raw;
     }
 
     public static TagPriorityList getCached(String whiteList, String blackList) {
@@ -74,9 +91,19 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
 
     private record Expressions(String whiteList, String blackList) {}
 
+    /** Invalidate cached matches on live buses after tag bindings change. */
+    public static void invalidateTags() {
+        tagVersion++;
+    }
+
     @Override
     public boolean isListed(AEKey input) {
         if (this.empty) return true;
+        int version = tagVersion;
+        if (matchingVersion != version) {
+            matchingIds.clear();
+            matchingVersion = version;
+        }
         this.input = input;
         var r = matchingIds.computeIfAbsent(input.getUid(), this);
         this.input = null;
@@ -108,18 +135,12 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
      * @return True if the key passes the filter rules, false otherwise.
      */
     private boolean eval(@NotNull Object input) {
-        // Evaluate both predicates against the key's tags.
-        // TagExpParser.evaluate handles getting the tags from the key.
-        final boolean whiteMatches = TagExpParser.evaluate(this.whiteListPredicate, input);
-        final boolean blackMatches = TagExpParser.evaluate(this.blackListPredicate, input);
-
-        // Apply standard filter logic:
+        // Apply standard filter logic with short-circuiting:
         // - If whitelist is active, must match whitelist AND NOT match blacklist.
         // - If whitelist is inactive, must NOT match blacklist.
-        if (this.isWhitelistActive) {
-            return whiteMatches && !blackMatches;
-        } else {
-            return !blackMatches;
+        if (this.isWhitelistActive && !TagExpParser.evaluate(this.whiteListPredicate, input)) {
+            return false;
         }
+        return !this.isBlacklistActive || !TagExpParser.evaluate(this.blackListPredicate, input);
     }
 }

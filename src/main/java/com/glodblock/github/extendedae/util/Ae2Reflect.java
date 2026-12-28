@@ -10,6 +10,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 import appeng.api.behaviors.StackTransferContext;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.storage.cells.CellState;
@@ -20,6 +21,7 @@ import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.blockentity.storage.IOPortBlockEntity;
 import appeng.crafting.pattern.AECraftingPattern;
 import appeng.helpers.InterfaceLogic;
+import appeng.helpers.MultiCraftingTracker;
 import appeng.helpers.patternprovider.PatternContainer;
 import appeng.parts.AEBasePart;
 import appeng.parts.automation.ExportBusPart;
@@ -31,6 +33,7 @@ import com.glodblock.github.glodium.reflect.ReflectKit;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.Future;
 
 public class Ae2Reflect {
 
@@ -49,6 +52,9 @@ public class Ae2Reflect {
     private static final Method mDriveBlockEntity_updateClientSideState;
     private static final Method mAECraftingPattern_getCompressedIndexFromSparse;
     private static final Method mIOBusPart_updateState;
+    private static final Field fExportBusPart_craftingTracker;
+    private static final Field fMultiCraftingTracker_jobs;
+    private static final Method mMultiCraftingTracker_getSlot;
     private static final Method mExportBusPart_createTransferContext;
     private static final Method mIOPortBlockEntity_transferContents;
     private static final Method mIOPortBlockEntity_moveSlot;
@@ -72,6 +78,9 @@ public class Ae2Reflect {
             mDriveBlockEntity_updateClientSideState = ReflectKit.reflectMethod(DriveBlockEntity.class, "updateClientSideState");
             mAECraftingPattern_getCompressedIndexFromSparse = ReflectKit.reflectMethod(AECraftingPattern.class, "getCompressedIndexFromSparse", int.class);
             mIOBusPart_updateState = ReflectKit.reflectMethod(IOBusPart.class, "updateState");
+            fExportBusPart_craftingTracker = ReflectKit.reflectField(ExportBusPart.class, "craftingTracker");
+            fMultiCraftingTracker_jobs = ReflectKit.reflectField(MultiCraftingTracker.class, "jobs");
+            mMultiCraftingTracker_getSlot = ReflectKit.reflectMethod(MultiCraftingTracker.class, "getSlot", ICraftingLink.class);
             mExportBusPart_createTransferContext = ReflectKit.reflectMethod(ExportBusPart.class, "createTransferContext", IStorageService.class, IEnergyService.class);
             mIOPortBlockEntity_transferContents = ReflectKit.reflectMethod(IOPortBlockEntity.class, "transferContents", IGrid.class, StorageCell.class, long.class);
             mIOPortBlockEntity_moveSlot = ReflectKit.reflectMethod(IOPortBlockEntity.class, "moveSlot", int.class);
@@ -133,6 +142,20 @@ public class Ae2Reflect {
     @SuppressWarnings("UnstableApiUsage")
     public static StackTransferContext getExportContext(ExportBusPart owner, IStorageService storageService, IEnergyService energyService) {
         return ReflectKit.executeMethod2(owner, mExportBusPart_createTransferContext, storageService, energyService);
+    }
+
+    public static int getCraftingSlot(ExportBusPart owner, ICraftingLink link) {
+        MultiCraftingTracker tracker = ReflectKit.readField(owner, fExportBusPart_craftingTracker);
+        return ReflectKit.executeMethod2(tracker, mMultiCraftingTracker_getSlot, link);
+    }
+
+    public static void discardCraftingCalculation(ExportBusPart owner, int slot) {
+        MultiCraftingTracker tracker = ReflectKit.readField(owner, fExportBusPart_craftingTracker);
+        Future<?>[] jobs = ReflectKit.readField(tracker, fMultiCraftingTracker_jobs);
+        if (jobs != null && jobs[slot] != null) {
+            jobs[slot].cancel(true);
+            jobs[slot] = null;
+        }
     }
 
     public static CraftingRecipe getCraftRecipe(AECraftingPattern owner) {

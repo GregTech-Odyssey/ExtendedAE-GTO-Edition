@@ -308,11 +308,12 @@ public class TileAssemblerMatrixCrafter extends TileAssemblerMatrixFunction impl
         }
 
         public void load(CompoundTag tag, String name) {
+            clear();
             var tagList = tag.getList(name, Tag.TAG_COMPOUND);
             for (var e : tagList) {
                 var stack = GenericStack.readTag((CompoundTag) e);
                 if (stack != null && stack.amount() > 0) {
-                    this.buffer.put(stack.what(), stack.amount());
+                    add(stack.what(), stack.amount());
                 }
             }
         }
