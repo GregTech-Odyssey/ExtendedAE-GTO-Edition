@@ -1,15 +1,11 @@
 package com.glodblock.github.extendedae.common.me.wireless;
 
 import com.glodblock.github.extendedae.ExtendedAE;
-import com.glodblock.github.extendedae.common.me.FreqGenerator;
 import com.glodblock.github.extendedae.config.EPPConfig;
 
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraft.server.level.ServerLevel;
 
-import appeng.api.features.Locatables;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionHost;
@@ -17,107 +13,86 @@ import appeng.me.service.helpers.ConnectionWrapper;
 
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Objects;
-
 public class WirelessConnect implements IActionHost {
 
-    public static final FreqGenerator<Long> G = FreqGenerator.createLong();
-    private static final Locatables.Type<WirelessConnect> CONNECTORS = new Locatables.Type<>();
-    private boolean isDestroyed = false;
-    private boolean registered;
+    private final WirelessNode host;
+    private WirelessNetwork network;
     private ConnectionWrapper connection;
     private long thisSide;
-    private long otherSide;
-    private boolean shutdown = true;
     private double dis;
-    private final WirelessNode host;
 
     public WirelessConnect(WirelessNode connector) {
         this.host = connector;
     }
 
-    @SubscribeEvent
-    public void onUnload(final LevelEvent.Unload e) {
-        if (this.host.getLevel() == e.getLevel()) {
-            this.destroy();
-        }
-    }
-
     public void active() {
-        // The host has a level here; client neighbors must never enter the global event bus.
-        if (this.host.getLevel().isClientSide() || this.registered) return;
-        this.isDestroyed = false;
-        MinecraftForge.EVENT_BUS.register(this);
-        this.registered = true;
+        if (this.network == null && this.host.getLevel() instanceof ServerLevel level) {
+            this.network = WirelessNetwork.get(level);
+        }
     }
 
     public void updateStatus() {
-        final long f = this.host.getFrequency();
-        if (this.thisSide != f && this.thisSide != -f) {
-            if (f != 0) {
-                if (this.thisSide != 0) {
-                    CONNECTORS.unregister(host.getLevel(), this.thisSide);
-                }
-                if (this.canUseNode(-f)) {
-                    this.otherSide = f;
-                    this.thisSide = -f;
-                } else if (this.canUseNode(f)) {
-                    this.thisSide = f;
-                    this.otherSide = -f;
-                }
-                CONNECTORS.register(host.getLevel(), getLocatableKey(), this);
-            } else {
-                CONNECTORS.unregister(host.getLevel(), getLocatableKey());
-                this.otherSide = 0;
-                this.thisSide = 0;
+        if (this.network == null) return;
+
+        long frequency = this.host.getFrequency();
+        if (this.thisSide != frequency && this.thisSide != -frequency) {
+            this.unregister();
+            // 0 表示未配对，最小负数取反后仍是自身，二者都不能作为端点。
+            if (frequency == 0 || frequency == Long.MIN_VALUE) return;
+            if (!this.tryRegister(-frequency) && !this.tryRegister(frequency)) return;
+        }
+
+        var other = this.getPeer();
+        if (other == null) {
+            this.disconnect();
+            return;
+        }
+
+        double distance = Math.sqrt(this.host.getBlockPos().distSqr(other.host.getBlockPos()));
+        if (distance > EPPConfig.wirelessMaxRange) {
+            this.disconnect();
+            return;
+        }
+
+        var localNode = this.host.getGridNode();
+        var remoteNode = other.host.getGridNode();
+        if (this.isConnected()) {
+            var link = this.connection.getConnection();
+            if ((link.a() == localNode && link.b() == remoteNode) || (link.a() == remoteNode && link.b() == localNode)) {
+                return;
             }
         }
 
-        var sideB = this.otherSide == 0 ? null : CONNECTORS.get(host.getLevel(), this.otherSide);
-
-        this.shutdown = false;
-        this.dis = 0;
-
-        if (sideB != null) {
-            var sideA = this;
-            this.dis = Math.sqrt(sideA.host.getBlockPos().distSqr(sideB.host.getBlockPos()));
-            if (sideA.isActive() && sideB.isActive() && this.dis <= EPPConfig.wirelessMaxRange && (sideA.host.getLevel() == sideB.host.getLevel())) {
-                if (this.connection != null && this.connection.getConnection() != null) {
-                    final IGridNode a = this.connection.getConnection().a();
-                    final IGridNode b = this.connection.getConnection().b();
-                    final IGridNode sa = sideA.getNode();
-                    final IGridNode sb = sideB.getNode();
-                    if ((a == sa || b == sa) && (a == sb || b == sb)) {
-                        return;
-                    }
-                }
-
-                try {
-                    if (sideA.connection != null && sideA.connection.getConnection() != null) {
-                        sideA.connection.getConnection().destroy();
-                        sideA.connection = new ConnectionWrapper(null);
-                    }
-                    if (sideB.connection != null && sideB.connection.getConnection() != null) {
-                        sideB.connection.getConnection().destroy();
-                        sideB.connection = new ConnectionWrapper(null);
-                    }
-                    if (sideA.getNode() != null && sideB.getNode() != null) {
-                        sideA.connection = sideB.connection = new ConnectionWrapper(GridHelper.createConnection(sideA.getNode(), sideB.getNode()));
-                    }
-                } catch (IllegalStateException e) {
-                    ExtendedAE.LOGGER.debug(e.getMessage());
-                }
-            } else {
-                this.shutdown = true;
-            }
-        } else {
-            this.shutdown = true;
+        this.disconnect();
+        other.disconnect();
+        if (localNode == null || remoteNode == null) return;
+        try {
+            this.connection = other.connection = new ConnectionWrapper(GridHelper.createConnection(localNode, remoteNode));
+        } catch (IllegalStateException e) {
+            ExtendedAE.LOGGER.debug(e.getMessage());
+            return;
         }
-        if (this.shutdown && this.connection != null && this.connection.getConnection() != null) {
-            this.connection.getConnection().destroy();
-            this.connection.setConnection(null);
-            this.connection = new ConnectionWrapper(null);
+        this.dis = other.dis = distance;
+        other.host.onConnectionChanged();
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean tryRegister(long side) {
+        var existing = this.network.endpoints.get(side);
+        if (existing != null) {
+            var level = this.host.getLevel();
+            var pos = existing.host.getBlockPos();
+            if (level.hasChunkAt(pos) && level.getBlockEntity(pos) == existing.host.getBlockEntity()) return false;
+            existing.destroy();
         }
+        this.network.endpoints.put(side, this);
+        this.thisSide = side;
+        return true;
+    }
+
+    @Nullable
+    private WirelessConnect getPeer() {
+        return this.thisSide == 0 ? null : this.network.endpoints.get(-this.thisSide);
     }
 
     public double getDistance() {
@@ -125,82 +100,47 @@ public class WirelessConnect implements IActionHost {
     }
 
     public boolean isConnected() {
-        return !this.shutdown;
-    }
-
-    @SuppressWarnings("deprecation")
-    private boolean canUseNode(long qe) {
-        var qc = CONNECTORS.get(host.getLevel(), qe);
-        if (qc != null) {
-            var world = qc.host.getLevel();
-            if (!qc.isDestroyed && world != null) {
-                if (world.hasChunkAt(qc.host.getBlockPos())) {
-                    final var cur = Objects.requireNonNull(world.getServer()).getLevel(world.dimension());
-                    final var te = world.getBlockEntity(qc.host.getBlockPos());
-                    return te != qc.host.getBlockEntity() || world != cur;
-                } else {
-                    ExtendedAE.LOGGER.warn(String.format("Found a registered Wireless Connector with serial %s whose chunk seems to be unloaded: %s", qe, qc));
-                }
-            }
-        }
-        return true;
+        return this.connection != null && this.connection.getConnection() != null;
     }
 
     @Nullable
     public BlockPos getOtherSide() {
-        if (this.otherSide == 0) {
-            return null;
-        }
-        var connect = CONNECTORS.get(this.host.getLevel(), this.otherSide);
-        return connect != null ? connect.host.getBlockPos() : null;
+        var other = this.getPeer();
+        return other == null ? null : other.host.getBlockPos();
     }
 
-    private boolean isActive() {
-        if (this.isDestroyed || !this.registered) {
-            return false;
-        }
-        return this.hasFreq();
-    }
-
-    private IGridNode getNode() {
-        return this.host.getGridNode();
-    }
-
-    private boolean hasFreq() {
-        return this.thisSide != 0;
-    }
-
-    public void destroy() {
-        if (this.isDestroyed) {
-            return;
-        }
-        this.isDestroyed = true;
-        this.shutdown = true;
-        if (this.registered) {
-            MinecraftForge.EVENT_BUS.unregister(this);
-            this.registered = false;
-        }
-        if (this.connection != null && this.connection.getConnection() != null) {
-            this.connection.getConnection().destroy();
+    private void disconnect() {
+        this.dis = 0;
+        if (this.isConnected()) {
+            var link = this.connection.getConnection();
             this.connection.setConnection(null);
+            link.destroy();
         }
         this.connection = null;
-        var other = this.otherSide == 0 ? null : CONNECTORS.get(this.host.getLevel(), this.otherSide);
-        if (this.thisSide != 0) {
-            CONNECTORS.unregister(this.host.getLevel(), getLocatableKey());
-        }
+    }
+
+    private void unregister() {
+        if (this.thisSide == 0) return;
+        var other = this.getPeer();
+        this.network.endpoints.remove(this.thisSide);
         this.thisSide = 0;
-        this.otherSide = 0;
-        this.dis = 0;
+        this.disconnect();
         if (other != null) {
-            // 共享连接已清空；保留对端注册以便重连，并刷新其状态、位置缓存和功耗。
-            other.updateStatus();
+            // 对端继续占用原频率，下一刻刷新位置缓存和功耗，等待重连。
+            other.disconnect();
             other.host.onConnectionChanged();
         }
     }
 
-    private long getLocatableKey() {
-        return this.thisSide;
+    public void destroy() {
+        this.unregister();
+        this.network = null;
+    }
+
+    void onLevelUnload() {
+        this.thisSide = 0;
+        this.network = null;
+        this.disconnect();
     }
 
     @Override
