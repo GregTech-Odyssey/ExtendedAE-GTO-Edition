@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "slots": {
     "CRAFTING_GRID": {
-      "left": 33,
+      "left": 34,
       "bottom": 158,
       "grid": "BREAK_AFTER_3COLS"
     },
