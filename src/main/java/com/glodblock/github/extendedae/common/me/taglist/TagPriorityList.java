@@ -32,6 +32,9 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
     @Nullable
     private final Predicate<Set<String>> blackListPredicate;
     private final boolean empty;
+    // 旧版用 get(int) 作缓存未命中的回调。只有外部子类可能覆写它，普通规则不需要线程上下文。
+    @Nullable
+    private final ThreadLocal<AEKey> callbackInput = getClass() == TagPriorityList.class ? null : new ThreadLocal<>();
     private volatile Matches matches = new Matches(TAG_VERSION.get(), new int[32]);
 
     // 同一槽位原子存储完整 UID 与结果，正为命中，负为未中，0 为空。冲突只会淘汰缓存。
@@ -116,9 +119,14 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
         return matches = larger;
     }
 
-    /** Returns whether the shared cache currently contains a positive match for this UID. */
+    /** Evaluate the current subclass callback, or read a positive cached UID outside a callback. */
     @Override
     public boolean get(int key) {
+        if (callbackInput != null) {
+            var input = callbackInput.get();
+            if (input != null) return eval(input.getPrimaryKey());
+            callbackInput.remove();
+        }
         var current = matches;
         return key > 0 && current.version == TAG_VERSION.get() && current.get(key) == key;
     }
@@ -128,7 +136,7 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
         if (this.empty) return true;
         int uid = input.getUid();
         // 仅原生物品和流体键共用 IUnique 的编号。扩展键即使返回正数，也可能与它们重号。
-        if (uid <= 0 || !(input instanceof AEItemKey || input instanceof AEFluidKey)) return eval(input.getPrimaryKey());
+        if (uid <= 0 || !(input instanceof AEItemKey || input instanceof AEFluidKey)) return evaluateInput(input, uid);
         var current = matches();
         int cached = current.get(uid);
         if (Math.abs(cached) == uid) return cached > 0;
@@ -137,9 +145,22 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
         if (cached != 0 && size < MAX_ENTRIES && ((Math.abs(cached) ^ uid) & size) != 0) {
             current = grow(current);
         }
-        boolean result = eval(input.getPrimaryKey());
+        boolean result = evaluateInput(input, uid);
         current.put(result ? uid : -uid);
         return result;
+    }
+
+    private boolean evaluateInput(AEKey input, int uid) {
+        if (callbackInput == null) return eval(input.getPrimaryKey());
+        var previous = callbackInput.get();
+        callbackInput.set(input);
+        try {
+            return get(uid);
+        } finally {
+            // 重入时恢复外层键，最外层退出（包括异常）不得让工作线程继续持有键。
+            if (previous == null) callbackInput.remove();
+            else callbackInput.set(previous);
+        }
     }
 
     @Override
