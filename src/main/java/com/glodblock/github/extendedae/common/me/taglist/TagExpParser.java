@@ -10,6 +10,8 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.material.Fluid;
 
+import com.gto.fastcollection.fastutil.OpenCacheHashSet;
+
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
@@ -18,10 +20,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Queue;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -185,15 +183,37 @@ public final class TagExpParser {
 
     private static Predicate<Set<String>> compileInternal(String expression) {
         try {
-            List<Token> tokens = tokenize(expression);
-            Queue<Token> rpn = convertToRPN(tokens);
-            return buildExpr(rpn);
+            // 单个无空白的标签或通配符无需分词，含运算符的表达式仍走原解析器。
+            if (isSingleTag(expression)) return compileTagExpr(expression);
+            var tokens = tokenize(expression);
+            // 编辑器的列表模式生成纯“或”表达式。一次反查注册名和标签，避免每个条件重复遍历 Holder。
+            if (tokens.size() == 1 && tokens.getFirst().type == TokenType.TAG) return compileTagExpr(tokens.getFirst().value);
+            if (isExactList(tokens)) return new ExactListExpr(tokens);
+            return buildExpr(convertToRPN(tokens));
         } catch (IllegalArgumentException e) {
             if (EPPConfig.debugMode) {
                 ExtendedAE.LOGGER.error("Failed to parse tag expression: '{}' - {}", expression, e.getMessage());
             }
             return ALWAYS_FALSE;
         }
+    }
+
+    private static boolean isSingleTag(String expression) {
+        for (int i = 0; i < expression.length(); i++) {
+            if (!isName(expression.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private static boolean isExactList(ArrayList<Token> tokens) {
+        if (tokens.size() < 3 || (tokens.size() & 1) == 0) return false;
+        for (int i = 0; i < tokens.size(); i++) {
+            var token = tokens.get(i);
+            if ((i & 1) == 0) {
+                if (token.type != TokenType.TAG || token.value.indexOf('*') >= 0) return false;
+            } else if (token.op != Operator.OR) return false;
+        }
+        return true;
     }
 
     // --- Tokenizer ---
@@ -237,12 +257,13 @@ public final class TagExpParser {
         }
 
         static Operator fromSymbol(char symbol) {
-            for (Operator op : values()) {
-                if (op.symbol.charAt(0) == symbol) {
-                    return op;
-                }
-            }
-            return null;
+            return switch (symbol) {
+                case '!' -> NOT;
+                case '&' -> AND;
+                case '^' -> XOR;
+                case '|' -> OR;
+                default -> null;
+            };
         }
     }
 
@@ -251,8 +272,8 @@ public final class TagExpParser {
      * Handles tags (including wildcards), operators (&, |, !, ^), and parentheses.
      * Ignores whitespace.
      */
-    private static List<Token> tokenize(String expression) {
-        List<Token> tokens = new ArrayList<>();
+    private static ArrayList<Token> tokenize(String expression) {
+        var tokens = new ArrayList<Token>();
         StringBuilder currentTag = new StringBuilder();
         boolean expectingOperand = true; // Start expects an operand (tag or '(' or '!')
         boolean lastIsTag = false; // Last processed is a tag.
@@ -339,12 +360,10 @@ public final class TagExpParser {
     }
 
     // Helper to add a tag token if buffer is not empty
-    private static void flushTag(StringBuilder currentTag, List<Token> tokens) {
+    private static void flushTag(StringBuilder currentTag, ArrayList<Token> tokens) {
         if (!currentTag.isEmpty()) {
             tokens.add(new Token(TokenType.TAG, currentTag.toString()));
             currentTag.setLength(0); // Clear buffer
-            // after a tag, we expect an operator or ')'
-            // expectingOperand = false; // This state change is handled in the main loop logic now
         }
     }
 
@@ -360,9 +379,9 @@ public final class TagExpParser {
      * ensuring operators within them are evaluated first by popping them off the stack
      * when a closing parenthesis is encountered.
      */
-    private static Queue<Token> convertToRPN(List<Token> tokens) {
-        Queue<Token> outputQueue = new LinkedList<>();
-        Deque<Token> operatorStack = new ArrayDeque<>(); // Use Deque as stack
+    private static ArrayDeque<Token> convertToRPN(ArrayList<Token> tokens) {
+        var outputQueue = new ArrayDeque<Token>(tokens.size());
+        var operatorStack = new ArrayDeque<Token>();
 
         for (Token token : tokens) {
             switch (token.type) {
@@ -433,11 +452,11 @@ public final class TagExpParser {
         boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation id);
     }
 
-    private static TagExpr buildExpr(Queue<Token> rpnQueue) {
+    private static TagExpr buildExpr(ArrayDeque<Token> rpnQueue) {
         if (rpnQueue.isEmpty()) {
             return ALWAYS_FALSE;
         }
-        Deque<TagExpr> stack = new ArrayDeque<>();
+        var stack = new ArrayDeque<TagExpr>();
         for (Token token : rpnQueue) {
             if (token.type == TokenType.TAG) {
                 stack.push(compileTagExpr(token.value));
@@ -475,7 +494,7 @@ public final class TagExpParser {
     private static TagExpr compileTagExpr(@NotNull String pattern) {
         int firstStar = pattern.indexOf('*');
         if (firstStar < 0) {
-            return ExactTagExpr.of(pattern);
+            return new ExactTagExpr(pattern, parseId(pattern));
         }
         if (firstStar == 0) {
             boolean allStars = true;
@@ -574,21 +593,45 @@ public final class TagExpParser {
         }
     }
 
-    private static final class ExactTagExpr implements TagExpr {
+    @Nullable
+    private static ResourceLocation parseId(String literal) {
+        return literal.indexOf(':') > 0 ? ResourceLocation.tryParse(literal) : null;
+    }
 
-        private final String literal;
-        @Nullable
-        private final ResourceLocation id;
+    private static final class ExactListExpr implements TagExpr {
 
-        private ExactTagExpr(String literal, @Nullable ResourceLocation id) {
-            this.literal = literal;
-            this.id = id;
+        private final String[] literals;
+        private final OpenCacheHashSet<ResourceLocation> ids;
+        private final Predicate<TagKey<?>> matchesTag;
+
+        private ExactListExpr(ArrayList<Token> tokens) {
+            literals = new String[(tokens.size() + 1) / 2];
+            ids = new OpenCacheHashSet<>(literals.length);
+            matchesTag = tag -> ids.contains(tag.location());
+            for (int i = 0; i < literals.length; i++) {
+                String literal = tokens.get(i * 2).value;
+                literals[i] = literal;
+                var id = parseId(literal);
+                if (id != null) ids.add(id);
+            }
         }
 
-        static ExactTagExpr of(String literal) {
-            ResourceLocation rl = literal.indexOf(':') > 0 ? ResourceLocation.tryParse(literal) : null;
-            return new ExactTagExpr(literal, rl);
+        @Override
+        public boolean test(Set<String> tags) {
+            for (String literal : literals) {
+                if (tags.contains(literal)) return true;
+            }
+            return false;
         }
+
+        @Override
+        public boolean testKey(@NotNull Holder<?> holder, @Nullable Holder<?> associateHolder, @Nullable ResourceLocation keyId) {
+            return ids.contains(keyId) || holder.tags().anyMatch(matchesTag) ||
+                    associateHolder != null && associateHolder.tags().anyMatch(matchesTag);
+        }
+    }
+
+    private record ExactTagExpr(String literal, @Nullable ResourceLocation id) implements TagExpr {
 
         private boolean matchesTag(TagKey<?> tag) {
             return id.equals(tag.location());
@@ -636,7 +679,7 @@ public final class TagExpParser {
             if (firstStar == lastStar) {
                 return new WildcardTagExpr(prefix, suffix, EMPTY_PARTS, minLength);
             }
-            List<String> parts = new ArrayList<>();
+            var parts = new ArrayList<String>();
             int start = firstStar + 1;
             while (start < lastStar) {
                 int nextStar = pattern.indexOf('*', start);

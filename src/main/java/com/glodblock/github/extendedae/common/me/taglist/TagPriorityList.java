@@ -1,39 +1,50 @@
 package com.glodblock.github.extendedae.common.me.taglist;
 
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.util.prioritylist.IPartitionList;
 
 import com.gto.fastcollection.cache.WeakValueHashCache;
 
 import it.unimi.dsi.fastutil.ints.Int2BooleanFunction;
-import it.unimi.dsi.fastutil.ints.Int2BooleanOpenHashMap;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Collections;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
 
-    private static volatile int tagVersion;
+    private static final AtomicLong TAG_VERSION = new AtomicLong();
+    private static final int MAX_ENTRIES = 8192;
+    private static final VarHandle SLOT = MethodHandles.arrayElementVarHandle(int[].class);
     private static final TagPriorityList EMPTY = new TagPriorityList("", "");
     private static final WeakValueHashCache<Expressions, TagPriorityList> CACHE = new WeakValueHashCache<>();
     private static final Function<Expressions, TagPriorityList> FACTORY = expressions -> new TagPriorityList(expressions.whiteList(), expressions.blackList());
-    private final String rawWhiteListExpression;
-    private final String rawBlackListExpression;
-
-    // Compiled predicates for efficient evaluation.
+    @Nullable
     private final Predicate<Set<String>> whiteListPredicate;
+    @Nullable
     private final Predicate<Set<String>> blackListPredicate;
-
-    private final boolean isWhitelistActive;
-    private final boolean isBlacklistActive;
-
     private final boolean empty;
-    private final Int2BooleanOpenHashMap matchingIds = new Int2BooleanOpenHashMap();
-    private int matchingVersion = tagVersion;
-    private AEKey input;
+    private volatile Matches matches = new Matches(TAG_VERSION.get(), new int[32]);
+
+    // 同一槽位原子存储完整 UID 与结果，正为命中，负为未中，0 为空。冲突只会淘汰缓存。
+    private record Matches(long version, int[] entries) {
+
+        int get(int uid) {
+            return (int) SLOT.getAcquire(entries, uid & (entries.length - 1));
+        }
+
+        void put(int value) {
+            SLOT.setRelease(entries, Math.abs(value) & (entries.length - 1), value);
+        }
+    }
 
     /**
      * Creates a tag-based partition list using complex filter expressions.
@@ -43,22 +54,14 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
      * @param blackListExpression The expression for the blacklist (e.g., "minecraft:logs | minecraft:planks").
      */
     public TagPriorityList(String whiteListExpression, String blackListExpression) {
-        this.rawWhiteListExpression = this.removeBlank(whiteListExpression != null ? whiteListExpression : "");
-        this.rawBlackListExpression = this.removeBlank(blackListExpression != null ? blackListExpression : "");
-
-        // Compile the expressions using the new parser.
-        this.whiteListPredicate = TagExpParser.compile(this.rawWhiteListExpression);
-        this.blackListPredicate = TagExpParser.compile(this.rawBlackListExpression);
-
-        // Determine if the whitelist/blacklist should be actively checked.
-        // An empty/whitespace-only expression means the filter side doesn't restrict anything.
-        this.isWhitelistActive = !this.rawWhiteListExpression.isBlank();
-        this.isBlacklistActive = !this.rawBlackListExpression.isBlank();
-
-        this.empty = !this.isWhitelistActive && !this.isBlacklistActive;
+        this.whiteListPredicate = compileFilter(whiteListExpression);
+        this.blackListPredicate = compileFilter(blackListExpression);
+        this.empty = whiteListPredicate == null && blackListPredicate == null;
     }
 
-    private String removeBlank(String raw) {
+    @Nullable
+    private static Predicate<Set<String>> compileFilter(String raw) {
+        if (raw == null || raw.isBlank()) return null;
         for (int i = 0; i < raw.length(); i++) {
             if (Character.isWhitespace(raw.charAt(i))) {
                 var sb = new StringBuilder(raw.length());
@@ -69,10 +72,10 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
                         sb.append(c);
                     }
                 }
-                return sb.toString();
+                return TagExpParser.compile(sb.toString());
             }
         }
-        return raw;
+        return TagExpParser.compile(raw);
     }
 
     public static TagPriorityList getCached(String whiteList, String blackList) {
@@ -84,30 +87,59 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
         return this.empty;
     }
 
-    @Override
-    public boolean get(int key) {
-        return eval(input.getPrimaryKey());
-    }
-
     private record Expressions(String whiteList, String blackList) {}
 
     /** Invalidate cached matches on live buses after tag bindings change. */
     public static void invalidateTags() {
-        tagVersion++;
+        TAG_VERSION.incrementAndGet();
+    }
+
+    private Matches matches() {
+        var current = matches;
+        return current.version == TAG_VERSION.get() ? current : refresh();
+    }
+
+    private synchronized Matches refresh() {
+        var current = matches;
+        long version = TAG_VERSION.get();
+        if (current.version == version) return current;
+        return matches = new Matches(version, new int[current.entries.length]);
+    }
+
+    private synchronized Matches grow(Matches current) {
+        if (matches != current) return current;
+        var larger = new Matches(current.version, new int[current.entries.length * 2]);
+        for (int i = 0; i < current.entries.length; i++) {
+            int value = (int) SLOT.getAcquire(current.entries, i);
+            if (value != 0) larger.put(value);
+        }
+        return matches = larger;
+    }
+
+    /** Returns whether the shared cache currently contains a positive match for this UID. */
+    @Override
+    public boolean get(int key) {
+        var current = matches;
+        return key > 0 && current.version == TAG_VERSION.get() && current.get(key) == key;
     }
 
     @Override
     public boolean isListed(AEKey input) {
         if (this.empty) return true;
-        int version = tagVersion;
-        if (matchingVersion != version) {
-            matchingIds.clear();
-            matchingVersion = version;
+        int uid = input.getUid();
+        // 仅原生物品和流体键共用 IUnique 的编号。扩展键即使返回正数，也可能与它们重号。
+        if (uid <= 0 || !(input instanceof AEItemKey || input instanceof AEFluidKey)) return eval(input.getPrimaryKey());
+        var current = matches();
+        int cached = current.get(uid);
+        if (Math.abs(cached) == uid) return cached > 0;
+        int size = current.entries.length;
+        // 只有翻倍后能分开冲突的两个键才扩容。重入或重载时，旧计算仅写回它读到的表。
+        if (cached != 0 && size < MAX_ENTRIES && ((Math.abs(cached) ^ uid) & size) != 0) {
+            current = grow(current);
         }
-        this.input = input;
-        var r = matchingIds.computeIfAbsent(input.getUid(), this);
-        this.input = null;
-        return r;
+        boolean result = eval(input.getPrimaryKey());
+        current.put(result ? uid : -uid);
+        return result;
     }
 
     @Override
@@ -127,20 +159,8 @@ public class TagPriorityList implements IPartitionList, Int2BooleanFunction {
         return 0;
     }
 
-    /**
-     * Evaluates if the given Primary Key matches the filter rules (whitelist/blacklist).
-     * Used once while building the shared item and fluid index.
-     *
-     * @param input The Primary Key (Item or Fluid key) to evaluate.
-     * @return True if the key passes the filter rules, false otherwise.
-     */
     private boolean eval(@NotNull Object input) {
-        // Apply standard filter logic with short-circuiting:
-        // - If whitelist is active, must match whitelist AND NOT match blacklist.
-        // - If whitelist is inactive, must NOT match blacklist.
-        if (this.isWhitelistActive && !TagExpParser.evaluate(this.whiteListPredicate, input)) {
-            return false;
-        }
-        return !this.isBlacklistActive || !TagExpParser.evaluate(this.blackListPredicate, input);
+        return (whiteListPredicate == null || TagExpParser.evaluate(whiteListPredicate, input)) &&
+                (blackListPredicate == null || !TagExpParser.evaluate(blackListPredicate, input));
     }
 }
