@@ -57,7 +57,7 @@ public class PartThresholdLevelEmitter extends AbstractLevelEmitterPart implemen
     private final ConfigInventory config = ConfigInventory.configTypes(1, this::configureWatchers);
     private IStackWatcher storageWatcher;
     private IStackWatcher craftingWatcher;
-    private long lastUpdateTick = -1;
+    private boolean pendingInventoryRead;
     private long upperValue;
     private long lowerValue;
     private boolean currentState = false;
@@ -66,24 +66,34 @@ public class PartThresholdLevelEmitter extends AbstractLevelEmitterPart implemen
         super(partItem);
         getMainNode().addService(IStorageWatcherNode.class, new IStorageWatcherNode() {
 
+            private boolean batched;
+            private long lastUpdateTick = -1;
+
             @Override
             public void updateWatcher(IStackWatcher newWatcher) {
                 storageWatcher = newWatcher;
                 configureWatchers();
             }
 
+            // Optional hook for newer AE2 builds. Older builds still use the tick guard below.
+            public boolean enableStorageBatching() {
+                batched = true;
+                return true;
+            }
+
             @Override
             public void onStackChange(AEKey what, long amount) {
                 if (what.equals(getConfiguredKey()) && !isUpgradedWith(AEItems.FUZZY_CARD)) {
                     lastReportedValue = amount;
-                    updateState();
                 } else {
-                    long currentTick = TickHandler.instance().getCurrentTick();
-                    if (currentTick != lastUpdateTick) {
+                    if (!batched) {
+                        long currentTick = TickHandler.instance().getCurrentTick();
+                        if (currentTick == lastUpdateTick) return;
                         lastUpdateTick = currentTick;
-                        updateReportingValue();
                     }
+                    updateReportingValue();
                 }
+                updateState();
             }
         });
         getMainNode().addService(ICraftingWatcherNode.class, new ICraftingWatcherNode() {
@@ -114,6 +124,11 @@ public class PartThresholdLevelEmitter extends AbstractLevelEmitterPart implemen
     @Override
     protected final int getUpgradeSlots() {
         return 1;
+    }
+
+    @Override
+    public void upgradesChanged() {
+        configureWatchers();
     }
 
     @Override
@@ -187,11 +202,17 @@ public class PartThresholdLevelEmitter extends AbstractLevelEmitterPart implemen
         }
 
         if (!this.getMainNode().isActive()) {
+            pendingInventoryRead = true;
             return false;
         }
 
         if (!checkSanity()) {
             return false;
+        }
+
+        // The node may have missed inventory or upgrade changes while the grid was offline.
+        if (pendingInventoryRead) {
+            updateReportingValue();
         }
 
         final boolean flipState = this.getConfigManager().getSetting(Settings.REDSTONE_EMITTER) == RedstoneMode.LOW_SIGNAL;
@@ -206,7 +227,8 @@ public class PartThresholdLevelEmitter extends AbstractLevelEmitterPart implemen
 
     private void updateReportingValue() {
         var node = this.getGridNode();
-        if (node != null && node.isActive()) {
+        pendingInventoryRead = node == null || !node.isActive();
+        if (!pendingInventoryRead) {
             var grid = node.getGrid();
             var stacks = grid.getStorageService().getCachedInventory();
             var myStack = getConfiguredKey();
@@ -233,7 +255,6 @@ public class PartThresholdLevelEmitter extends AbstractLevelEmitterPart implemen
             } else {
                 this.lastReportedValue = stacks.get(myStack);
             }
-            this.updateState();
         }
     }
 
