@@ -9,12 +9,10 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.phys.BlockHitResult;
 
 import appeng.api.behaviors.StackTransferContext;
-import appeng.api.networking.IGrid;
 import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.storage.cells.CellState;
-import appeng.api.storage.cells.StorageCell;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.blockentity.AEBaseBlockEntity;
 import appeng.blockentity.storage.DriveBlockEntity;
@@ -27,7 +25,6 @@ import appeng.parts.AEBasePart;
 import appeng.parts.automation.ExportBusPart;
 import appeng.parts.automation.IOBusPart;
 import appeng.util.ConfigInventory;
-import appeng.util.inv.AppEngInternalInventory;
 
 import com.glodblock.github.glodium.reflect.ReflectKit;
 
@@ -45,7 +42,6 @@ public class Ae2Reflect {
     private static final Field fDriveBlockEntity_clientSideOnline;
     private static final Field fAEBaseBlockEntity_customName;
     private static final Field fAEBasePart_customName;
-    private static final Field fIOPortBlockEntity_inputCells;
     private static final Field fIOPortBlockEntity_upgrades;
     private static final Field fInterfaceLogic_config;
     private static final Field fInterfaceLogic_storage;
@@ -56,8 +52,6 @@ public class Ae2Reflect {
     private static final Field fMultiCraftingTracker_jobs;
     private static final Method mMultiCraftingTracker_getSlot;
     private static final Method mExportBusPart_createTransferContext;
-    private static final Method mIOPortBlockEntity_transferContents;
-    private static final Method mIOPortBlockEntity_moveSlot;
     private static final Method mInterfaceLogic_onConfigRowChanged;
     private static final Method mInterfaceLogic_onStorageChanged;
 
@@ -71,7 +65,6 @@ public class Ae2Reflect {
             fDriveBlockEntity_clientSideOnline = ReflectKit.reflectField(DriveBlockEntity.class, "clientSideOnline");
             fAEBaseBlockEntity_customName = ReflectKit.reflectField(AEBaseBlockEntity.class, "customName");
             fAEBasePart_customName = ReflectKit.reflectField(AEBasePart.class, "customName");
-            fIOPortBlockEntity_inputCells = ReflectKit.reflectField(IOPortBlockEntity.class, "inputCells");
             fIOPortBlockEntity_upgrades = ReflectKit.reflectField(IOPortBlockEntity.class, "upgrades");
             fInterfaceLogic_config = ReflectKit.reflectField(InterfaceLogic.class, "config");
             fInterfaceLogic_storage = ReflectKit.reflectField(InterfaceLogic.class, "storage");
@@ -82,8 +75,6 @@ public class Ae2Reflect {
             fMultiCraftingTracker_jobs = ReflectKit.reflectField(MultiCraftingTracker.class, "jobs");
             mMultiCraftingTracker_getSlot = ReflectKit.reflectMethod(MultiCraftingTracker.class, "getSlot", ICraftingLink.class);
             mExportBusPart_createTransferContext = ReflectKit.reflectMethod(ExportBusPart.class, "createTransferContext", IStorageService.class, IEnergyService.class);
-            mIOPortBlockEntity_transferContents = ReflectKit.reflectMethod(IOPortBlockEntity.class, "transferContents", IGrid.class, StorageCell.class, long.class);
-            mIOPortBlockEntity_moveSlot = ReflectKit.reflectMethod(IOPortBlockEntity.class, "moveSlot", int.class);
             mInterfaceLogic_onConfigRowChanged = ReflectKit.reflectMethod(InterfaceLogic.class, "onConfigRowChanged");
             mInterfaceLogic_onStorageChanged = ReflectKit.reflectMethod(InterfaceLogic.class, "onStorageChanged");
         } catch (Exception e) {
@@ -162,20 +153,8 @@ public class Ae2Reflect {
         return ((CraftingRecipePattern) owner).getRecipeHolder();
     }
 
-    public static AppEngInternalInventory getInputCellInv(IOPortBlockEntity owner) {
-        return ReflectKit.readField(owner, fIOPortBlockEntity_inputCells);
-    }
-
     public static void setIOPortUpgrade(IOPortBlockEntity owner, IUpgradeInventory val) {
         ReflectKit.writeField(owner, fIOPortBlockEntity_upgrades, val);
-    }
-
-    public static long transferItemsFromCell(IOPortBlockEntity owner, IGrid grid, StorageCell cellInv, long itemsToMove) {
-        return ReflectKit.executeMethod2(owner, mIOPortBlockEntity_transferContents, grid, cellInv, itemsToMove);
-    }
-
-    public static boolean moveSlotInCell(IOPortBlockEntity owner, int x) {
-        return ReflectKit.executeMethod2(owner, mIOPortBlockEntity_moveSlot, x);
     }
 
     public static void setInterfaceStorage(InterfaceLogic owner, ConfigInventory storage) {
