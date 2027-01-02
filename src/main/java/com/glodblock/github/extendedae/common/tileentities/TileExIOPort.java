@@ -8,22 +8,18 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.ticking.TickRateModulation;
-import appeng.api.storage.StorageCells;
 import appeng.api.upgrades.UpgradeInventories;
 import appeng.blockentity.storage.IOPortBlockEntity;
 import appeng.core.definitions.AEItems;
-import appeng.util.inv.AppEngInternalInventory;
 
 import com.glodblock.github.glodium.util.GlodUtil;
 
 public class TileExIOPort extends IOPortBlockEntity {
 
-    private final AppEngInternalInventory inputCells;
-    private static final int NUMBER_OF_CELL_SLOTS = 6;
+    private long operationsPerTick;
 
     public TileExIOPort(BlockPos pos, BlockState blockState) {
         super(GlodUtil.getTileType(TileExIOPort.class, TileExIOPort::new, EPPItemAndBlock.EX_IO_PORT), pos, blockState);
-        this.inputCells = Ae2Reflect.getInputCellInv(this);
         Ae2Reflect.setIOPortUpgrade(this, UpgradeInventories.forMachine(EPPItemAndBlock.EX_IO_PORT, 5, this::saveChanges));
     }
 
@@ -33,7 +29,7 @@ public class TileExIOPort extends IOPortBlockEntity {
             return TickRateModulation.IDLE;
         }
 
-        TickRateModulation ret = TickRateModulation.SLEEP;
+        // GTOCore adjusts itemsToMove at the getGrid() call for tiered speed cards.
         long itemsToMove = 2048;
 
         switch (this.getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD)) {
@@ -49,30 +45,12 @@ public class TileExIOPort extends IOPortBlockEntity {
             return TickRateModulation.IDLE;
         }
 
-        for (int x = 0; x < NUMBER_OF_CELL_SLOTS; x++) {
-            var cell = this.inputCells.getStackInSlot(x);
+        operationsPerTick = itemsToMove;
+        return super.tickingRequest(node, ticksSinceLastCall);
+    }
 
-            var cellInv = StorageCells.getCellInventory(cell, null);
-
-            if (cellInv == null) {
-                Ae2Reflect.moveSlotInCell(this, x);
-                continue;
-            }
-
-            if (itemsToMove > 0) {
-                itemsToMove = Ae2Reflect.transferItemsFromCell(this, grid, cellInv, itemsToMove);
-
-                if (itemsToMove > 0) {
-                    ret = TickRateModulation.IDLE;
-                } else {
-                    ret = TickRateModulation.URGENT;
-                }
-            }
-
-            if (itemsToMove > 0 && matchesFullnessMode(cellInv) && Ae2Reflect.moveSlotInCell(this, x)) {
-                ret = TickRateModulation.URGENT;
-            }
-        }
-        return ret;
+    @Override
+    protected long getOperationsPerTick() {
+        return operationsPerTick;
     }
 }
